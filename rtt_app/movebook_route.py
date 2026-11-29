@@ -3,9 +3,35 @@
 from __future__ import annotations
 
 import json
+import logging
+import os
 import subprocess
+import threading
+import time
 from pathlib import Path
 from typing import Any
+
+
+LOG = logging.getLogger(__name__)
+CACHE_WARMING_MESSAGE = "Building the railway network cache. Try again in about 40 seconds."
+_CACHE_COMMAND = """
+import sys
+from pathlib import Path
+
+script = Path(sys.argv[1]).resolve()
+sys.path.insert(0, str(script.parent))
+from route_network_cache import cache_directory, fingerprint
+
+topology = script.parents[1] / "storage/reference/railway-topology.gpkg"
+key = fingerprint(topology, 25.0, topology.parent / "tiploc-public-export.json.gz")
+target = cache_directory() / ("network-" + key + ".json")
+if sys.argv[2] == "check":
+    sys.exit(0 if target.is_file() else 10)
+
+from match_movebook_vias import load_geopackage_route_network
+load_geopackage_route_network(topology)
+sys.exit(0 if target.is_file() else 10)
+"""
 
 
 class MovebookRouteError(RuntimeError):
@@ -19,6 +45,49 @@ class MovebookRouteEngine:
         self.script = Path(script)
         self.python = python
         self.timeout = timeout
+        self._cache_lock = threading.Lock()
+        self._cache_build: threading.Thread | None = None
+        self._cache_retry_after = 0.0
+
+    def _check_cache(self) -> None:
+        if (not os.environ.get("MOVEBOOK_NETWORK_CACHE_DIR")
+                or os.environ.get("MOVEBOOK_NETWORK_CACHE") == "off"
+                or not self.script.with_name("route_network_cache.py").is_file()):
+            return
+
+        command = [self.python, "-c", _CACHE_COMMAND, str(self.script)]
+        try:
+            check = subprocess.run([*command, "check"], capture_output=True, timeout=5)
+        except (OSError, subprocess.TimeoutExpired):
+            LOG.warning("Movebook cache check could not run", exc_info=True)
+            return
+        if check.returncode == 0:
+            return
+        if check.returncode != 10:
+            LOG.warning("Movebook cache check failed with exit code %s", check.returncode)
+            return
+
+        with self._cache_lock:
+            if self._cache_build is not None and self._cache_build.is_alive():
+                raise MovebookRouteError(CACHE_WARMING_MESSAGE)
+            if time.monotonic() < self._cache_retry_after:
+                raise MovebookRouteError("Could not build the railway network cache. Try again in about a minute.")
+            self._cache_build = threading.Thread(
+                target=self._build_cache, args=([*command, "build"],), daemon=True,
+                name="movebook-cache-build",
+            )
+            self._cache_build.start()
+        raise MovebookRouteError(CACHE_WARMING_MESSAGE)
+
+    def _build_cache(self, command: list[str]) -> None:
+        try:
+            subprocess.run(command, capture_output=True, timeout=120, check=True)
+        except (OSError, subprocess.SubprocessError):
+            LOG.warning("Movebook network cache rebuild failed", exc_info=True)
+            with self._cache_lock:
+                self._cache_retry_after = time.monotonic() + 60
+        else:
+            LOG.info("Movebook network cache rebuild completed")
 
     def route(self, origin: str, destination: str, via_tiplocs: list[str] | None = None) -> dict[str, Any]:
         origin = origin.strip()
@@ -52,6 +121,7 @@ class MovebookRouteEngine:
         if not self.script.is_file():
             raise MovebookRouteError("The Movebook route engine is unavailable")
 
+        self._check_cache()
         try:
             completed = subprocess.run(
                 [self.python, str(self.script)],
