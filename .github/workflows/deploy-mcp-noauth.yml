@@ -1,5 +1,7 @@
 name: Deploy public MCP no-auth
 
+# Release the Movebook background cache fix to the public MCP service.
+
 on:
   push:
     branches:
