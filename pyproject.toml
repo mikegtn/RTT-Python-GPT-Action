@@ -26,5 +26,8 @@ rtt-mcp = "rtt_app.mcp_server:main"
 [tool.setuptools.packages.find]
 include = ["rtt_app*"]
 
+[tool.setuptools.package-data]
+rtt_app = ["ui/*.html"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -551,6 +551,7 @@ class RailWorkflows:
                 params["legs"] = json.dumps(params["legs"], separators=(",", ":"))
             return await self.backend(self.catalog[name]["path"], params)
         evidence = []
+        ui_data = None
 
         async def request(path, params):
             body = await self.backend(path, params)
@@ -576,6 +577,13 @@ class RailWorkflows:
                 elif name in {"getServiceProgress", "getServiceSchematic"}:
                     from .service_progress import service_progress
                     result = service_progress(service, identity, arguments.get("as_of"))
+                    if name == "getServiceSchematic":
+                        from .schematic_ui import schematic_data
+                        try:
+                            ui_data = schematic_data(service, result, replay=arguments.get("as_of") is not None)
+                        except (ValueError, TypeError, KeyError, AttributeError):
+                            # Optional UI must not break the existing result or PNG.
+                            ui_data = None
                     if name == "getServiceSchematic" or arguments.get("include_image"):
                         if self.progress_images is None:
                             result["imageError"] = "Service schematic images are not configured on this server"
@@ -603,6 +611,8 @@ class RailWorkflows:
                               "reportAgeSeconds": max(0, int((now - timestamp(report["reportedAt"])).total_seconds())) if report else None,
                               "warnings": ["The train may have moved since this report."] if report else ["No actual location report is available."]}
             body = {"ok": True, "result": result}
+            if ui_data is not None:
+                body["schematicUi"] = ui_data
         except ValueError as exc:
             body = {"ok": False, "error": str(exc)}
         body["requestEvidence"] = {"requestId": secrets.token_hex(12), "operation": name,
