@@ -2,7 +2,7 @@ import importlib.util
 import tempfile
 import unittest
 
-from rtt_app.schematic_ui import UI_URI, UI_MIME, schematic_data
+from rtt_app.schematic_ui import UI_URI, LEGACY_UI_URI, UI_MIME, schematic_data
 from rtt_app.service_progress import service_progress
 from tests.test_service_progress import fixture
 
@@ -25,6 +25,24 @@ class SchematicDataTests(unittest.TestCase):
         self.assertEqual(live["stops"][0]["platform"], "2 · Actual")
         self.assertEqual(live["stops"][0]["bookedPlatform"], "Booked 4")
         self.assertEqual(live["stops"][1]["times"]["arrival"]["actual"], "20:41:45")
+
+    def test_allocations_are_per_stop_and_suppressed_identity_is_not_exposed(self):
+        data = fixture()
+        data["allocationData"] = [{"allocationIndex": 0, "leadingClass": "802", "passengerVehicles": 9,
+            "allocationItems": [{"identity": "802112", "stockType": "unit", "numberOfVehicles": 9},
+                                {"identity": "SECRET", "identitySuppressed": True}]},
+            {"allocationIndex": 1, "leadingClass": "800", "allocationItems": []}]
+        data["calls"][0]["locationMetadata"] = {"allocationIndex": 0}
+        data["calls"][1]["locationMetadata"] = {"allocationIndex": 1}
+        data["calls"][0]["location"]["shortCodes"] = ["TAU"]
+        live = schematic_data(data, service_progress(data, "opaque"))
+        self.assertEqual([s["allocationIndex"] for s in live["stops"]], [0, 1, None])
+        self.assertEqual(live["stops"][0]["code"], "TAU")
+        self.assertEqual(live["allocations"][0]["units"][0]["identity"], "802112")
+        self.assertNotIn("SECRET", str(live))
+        replay = schematic_data(data, service_progress(data, "opaque"), replay=True)
+        self.assertEqual(replay["allocations"], [])
+        self.assertTrue(all(s["allocationIndex"] is None for s in replay["stops"]))
 
     def test_cancelled_and_oversized(self):
         data = fixture()
@@ -50,6 +68,11 @@ class SchematicResourceTests(unittest.TestCase):
         calls = []
         async def backend(path, args):
             calls.append((path, args))
+            if path == "/v1/journey-route":
+                return {"ok": True, "result": {"origin": "Taunton", "destination": "Plymouth",
+                    "legs": [{"uniqueIdentity": "opaque", "origin": {"code": "TAU", "name": "Taunton"},
+                              "destination": {"code": "PLY", "name": "Plymouth"}}],
+                    "mapUrl": "https://rail.mikegtn.net/mcp/assets/maps/" + "a"*24}}
             return {"ok": True, "result": data, "requestEvidence": {"secret": "server-only"}}
         with tempfile.TemporaryDirectory() as directory:
             store = ProgressImages(directory)
@@ -63,14 +86,20 @@ class SchematicResourceTests(unittest.TestCase):
                 tools = rpc("tools/list")["result"]["tools"]
                 self.assertEqual(len(tools), 14)
                 linked = [t for t in tools if t.get("_meta", {}).get("ui")]
-                self.assertEqual([t["name"] for t in linked], ["getServiceSchematic"])
+                self.assertEqual({t["name"] for t in linked}, {"getJourneyRoute", "getServiceSchematic"})
+                linked = [next(t for t in linked if t["name"] == "getServiceSchematic")]
                 self.assertEqual(linked[0]["_meta"]["ui"]["resourceUri"], UI_URI)
+                self.assertEqual(linked[0]["_meta"]["openai/outputTemplate"], UI_URI)
                 self.assertEqual(linked[0]["_meta"]["securitySchemes"], [{"type": "noauth"}])
                 resources = rpc("resources/list")["result"]["resources"]
                 self.assertEqual([r["uri"] for r in resources], [UI_URI])
                 content = rpc("resources/read", {"uri": UI_URI})["result"]["contents"][0]
                 self.assertEqual(content["mimeType"], UI_MIME)
                 self.assertIn("ui/initialize", content["text"])
+                self.assertIn("Route map", content["text"])
+                self.assertEqual(content["_meta"]["ui"]["domain"], "https://rail.mikegtn.net")
+                self.assertEqual(content["_meta"]["openai/ui"]["availableDisplayModes"], ["inline", "fullscreen"])
+                self.assertIn("result", rpc("resources/read", {"uri": LEGACY_UI_URI}))
                 self.assertEqual(content["_meta"]["ui"]["csp"]["connectDomains"], [])
                 self.assertEqual(content["_meta"]["ui"]["csp"]["resourceDomains"], ["https://rail.mikegtn.net"])
                 self.assertIn("error", rpc("resources/read", {"uri": "file:///etc/passwd"}))
@@ -90,3 +119,9 @@ class SchematicResourceTests(unittest.TestCase):
                                      base64.b64decode(native["data"]))
                 progress = rpc("tools/call", {"name": "getServiceProgress", "arguments": args})["result"]
                 self.assertNotIn("trainbrainSchematic", progress.get("_meta", {}))
+
+                legs = [{"unique_identity": "opaque", "origin": "TAU", "destination": "PLY"}]
+                mapped = rpc("tools/call", {"name": "getJourneyRoute", "arguments": {"legs": legs}})["result"]
+                self.assertFalse(mapped["isError"])
+                self.assertEqual(mapped["_meta"]["trainbrainJourney"]["legs"], legs)
+                self.assertNotIn("trainbrainJourney", mapped["structuredContent"])
