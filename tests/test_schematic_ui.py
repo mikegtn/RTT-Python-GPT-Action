@@ -44,6 +44,26 @@ class SchematicDataTests(unittest.TestCase):
         self.assertEqual(replay["allocations"], [])
         self.assertTrue(all(s["allocationIndex"] is None for s in replay["stops"]))
 
+    def test_tiger_lookup_requires_exact_identity_and_unambiguous_call(self):
+        data = fixture()
+        identity = "gb-nr:G01153:2026-09-18"
+        data["scheduleMetadata"]["uniqueIdentity"] = identity
+        data["calls"][0]["location"].update(shortCodes=["TAU"], longCodes=["TAUNTON"])
+        data["calls"][1]["location"].update(shortCodes=["TVP"], longCodes=["TIVIPW"])
+        data["calls"][2]["location"].update(shortCodes=["PLY"], longCodes=["PLYMTH"])
+        progress = service_progress(data, identity)
+        lookup = schematic_data(data, progress)["tigerLookup"]
+        self.assertEqual(lookup["uid"], "G01153")
+        self.assertEqual(lookup["departure_date"], "2026-09-18")
+        self.assertEqual(lookup["unique_identity"], identity)
+        self.assertEqual([s["tiploc"] for s in lookup["stations"]], ["TAUNTON", "TIVIPW", "PLYMTH"])
+        self.assertIsNone(schematic_data(data, progress, replay=True)["tigerLookup"])
+        data["calls"][1]["location"].update(shortCodes=["TAU"], longCodes=["TAUNTON"])
+        self.assertEqual([s["station"] for s in schematic_data(data, progress)["tigerLookup"]["stations"]], ["PLY"])
+        data["calls"][2]["location"]["longCodes"] = ["PLYMTH", "OTHER"]
+        self.assertIsNone(schematic_data(data, progress)["tigerLookup"])
+        self.assertIsNone(schematic_data(data, {**progress, "uniqueIdentity": "opaque"})["tigerLookup"])
+
     def test_cancelled_and_oversized(self):
         data = fixture()
         data["calls"][1]["temporalData"]["displayAs"] = "CANCELLED"
