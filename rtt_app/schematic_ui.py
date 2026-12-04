@@ -2,14 +2,19 @@
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-UI_URI = "ui://trainbrain/schematic-v1.html"
+LEGACY_UI_URI = "ui://trainbrain/schematic-v1.html"
+UI_URI = "ui://trainbrain/journey-v2.html"
+UI_TOOLS = {"getServiceSchematic", "getJourneyRoute"}
 UI_MIME = "text/html;profile=mcp-app"
-UI_META = {"ui": {"prefersBorder": True,
-                  "csp": {"connectDomains": [], "resourceDomains": ["https://rail.mikegtn.net"]}}}
+UI_META = {"ui": {"prefersBorder": True, "domain": "https://rail.mikegtn.net",
+                  "csp": {"connectDomains": [], "resourceDomains": ["https://rail.mikegtn.net"]}},
+           "openai/ui": {"availableDisplayModes": ["inline", "fullscreen"]},
+           "openai/widgetDescription": "TrainBrain journey: selected rail legs, service progress, platform and allocation details, on-demand route map and original PNG."}
 
 
-def ui_html():
-    return (Path(__file__).parent / "ui" / "schematic.html").read_text(encoding="utf-8")
+def ui_html(uri=UI_URI):
+    filename = "schematic.html" if uri == LEGACY_UI_URI else "journey.html"
+    return (Path(__file__).parent / "ui" / filename).read_text(encoding="utf-8")
 
 
 def schematic_data(service, progress, *, replay=False):
@@ -26,6 +31,24 @@ def schematic_data(service, progress, *, replay=False):
     def label(value, default=""):
         return " ".join(value.split())[:200] if isinstance(value, str) else default
 
+    allocations = []
+    # Allocation index is per call; do not assume the first allocation serves every stop.
+    raw_allocations = service.get("allocationData")
+    for allocation in (raw_allocations if isinstance(raw_allocations, list) else [])[:40]:
+        if not isinstance(allocation, dict) or type(allocation.get("allocationIndex")) is not int:
+            continue
+        units = []
+        raw_items = allocation.get("allocationItems")
+        for item in (raw_items if isinstance(raw_items, list) else [])[:30]:
+            if not isinstance(item, dict):
+                continue
+            units.append({"identity": label(item.get("identity")) if not item.get("identitySuppressed") else "",
+                          "stockType": label(item.get("stockType")),
+                          "vehicles": item.get("numberOfVehicles") if type(item.get("numberOfVehicles")) is int else None})
+        allocations.append({"index": allocation["allocationIndex"],
+                            "leadingClass": label(allocation.get("leadingClass")),
+                            "vehicles": allocation.get("passengerVehicles") if type(allocation.get("passengerVehicles")) is int else None,
+                            "units": units})
     stops = []
     for i, call in enumerate(service.get("calls") or []):
         temporal = call.get("temporalData") or {}
@@ -44,7 +67,12 @@ def schematic_data(service, progress, *, replay=False):
             times[kind] = {"booked": clock(scheduled),
                            "actual": clock(actual["realtimeActual"]) if actual else None,
                            "delaySeconds": seconds}
-        stops.append({"callIndex": i, "name": label((call.get("location") or {}).get("description"), "Unnamed stop"),
+        location = call.get("location") or {}
+        codes = location.get("shortCodes") or []
+        code = next((c for c in codes if isinstance(c, str) and len(c) == 3 and c.isalnum()), None)
+        allocation_index = (call.get("locationMetadata") or {}).get("allocationIndex")
+        stops.append({"callIndex": i, "code": code,
+                      "allocationIndex": allocation_index if type(allocation_index) is int and not replay else None, "name": label((call.get("location") or {}).get("description"), "Unnamed stop"),
                       "calling": passenger_call(call), "platform": label(platform),
                       "bookedPlatform": label(booked) if booked else None, "times": times})
     if not stops:
@@ -53,4 +81,4 @@ def schematic_data(service, progress, *, replay=False):
     return {"uniqueIdentity": progress["uniqueIdentity"], "replay": replay,
             "operator": label((metadata.get("operator") or {}).get("name"), "Rail service"),
             "headcode": label(metadata.get("trainReportingIdentity")),
-            "stops": stops}
+            "stops": stops, "allocations": [] if replay else allocations}
