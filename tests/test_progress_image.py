@@ -10,13 +10,86 @@ import unittest
 from unittest.mock import patch
 
 from rtt_app.mcp_tools import RailWorkflows
-from rtt_app.progress_image import ProgressImages, render, TTL, timing_color, RED, TEAL, MUTED
+from rtt_app.progress_image import ProgressImages, render, TTL, timing_color, platform_label, RED, TEAL, MUTED
 from rtt_app.service_progress import service_progress
+from rtt_app.mcp_tools import timestamp
 from tests.test_service_progress import fixture
+
+
+class PlatformTests(unittest.TestCase):
+    def setUp(self):
+        self.call = fixture()['calls'][0]
+        self.cutoff = timestamp('2026-09-19T20:35:00+01:00')
+
+    def label(self, platform, **kwargs):
+        self.call['locationMetadata'] = {'platform': platform}
+        return platform_label(self.call, self.cutoff, **kwargs)
+
+    def test_actual_and_changed_booked_platform(self):
+        self.assertEqual(self.label({'actual': '2', 'forecast': '3', 'planned': '4'}),
+                         ('2 · Actual', 'Booked 4'))
+        self.assertEqual(self.label({'actual': '2A', 'planned': '2A'}), ('2A · Actual', None))
+        self.assertEqual(self.label({'actual': '1'}), ('1 · Actual', None))
+
+    def test_forecast_and_booked_fallbacks(self):
+        self.assertEqual(self.label({'forecast': '3B', 'planned': '4'}), ('3B · Forecast', 'Booked 4'))
+        self.assertEqual(self.label({'planned': '0'}), ('0 · Booked', None))
+        self.assertEqual(self.label({'planned': ' '}), ('—', None))
+        self.assertEqual(self.label(None), ('—', None))
+        self.assertEqual(self.label('1'), ('—', None))
+        self.call.pop('locationMetadata')
+        self.assertEqual(platform_label(self.call, self.cutoff), ('—', None))
+
+    def test_no_actual_platform_without_observed_movement(self):
+        self.cutoff = timestamp('2026-09-19T20:00:00+01:00')
+        self.assertEqual(self.label({'actual': '2', 'forecast': '3', 'planned': '4'}),
+                         ('3 · Forecast', 'Booked 4'))
+        self.assertEqual(self.label({'actual': '2'}), ('—', None))
+        self.cutoff = timestamp('2026-09-19T20:35:00+01:00')
+        self.call['temporalData']['isInterpolated'] = True
+        self.assertEqual(self.label({'actual': '2', 'planned': '4'}), ('4 · Booked', None))
+
+    def test_replay_does_not_expose_untimestamped_actual_or_forecast(self):
+        self.assertEqual(self.label({'actual': '2', 'forecast': '3', 'planned': '4'}, replay=True),
+                         ('4 · Booked', None))
+        self.assertEqual(self.label({'actual': '2', 'forecast': '3'}, replay=True), ('—', None))
+
+    def test_cancelled_or_diverted_calls_do_not_advertise_platform(self):
+        for kind in ('CANCELLED', 'DIVERTED', 'PASS'):
+            self.call['temporalData']['displayAs'] = kind
+            self.assertEqual(self.label({'actual': '2', 'forecast': '3', 'planned': '4'}), ('—', None))
 
 
 @unittest.skipUnless(importlib.util.find_spec('PIL'), 'Install snapshots extra')
 class ImageTests(unittest.TestCase):
+    def test_platform_column_drawn_with_provenance_and_replay_redaction(self):
+        from PIL import Image, ImageDraw
+        data = fixture()
+        data['calls'][0]['locationMetadata'] = {'platform': {'actual': '2', 'planned': '4'}}
+        data['calls'][1]['locationMetadata'] = {'platform': {'forecast': '3B'}}
+        data['calls'][2]['locationMetadata'] = {'platform': {'planned': '1'}}
+        original = ImageDraw.ImageDraw.text
+        labels = []
+        def record(draw, xy, label, *args, **kwargs):
+            labels.append((xy[0], label))
+            return original(draw, xy, label, *args, **kwargs)
+        with patch.object(ImageDraw.ImageDraw, 'text', record):
+            png, size, _ = render(data, service_progress(data, 'opaque'))
+        self.assertIn((520, 'PLATFORM'), labels)
+        self.assertIn((520, '2 · Actual'), labels)
+        self.assertIn((520, 'Booked 4'), labels)
+        self.assertIn((520, '3B · Forecast'), labels)
+        self.assertIn((520, '1 · Booked'), labels)
+        with Image.open(BytesIO(png)) as image:
+            self.assertEqual(image.size, size)
+            image.verify()
+        labels.clear()
+        with patch.object(ImageDraw.ImageDraw, 'text', record):
+            render(data, self.progress(data))
+        self.assertIn((520, '4 · Booked'), labels)
+        self.assertNotIn((520, '2 · Actual'), labels)
+        self.assertNotIn((520, '3B · Forecast'), labels)
+
     def test_exact_minute_threshold_and_unknown_booked_time(self):
         timing = {'scheduleAdvertised': '2026-09-19T20:00:00+01:00'}
         for actual, expected in [('19:59:00', TEAL), ('20:01:00', TEAL), ('20:01:01', RED)]:
