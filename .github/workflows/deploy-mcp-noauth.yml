@@ -1,6 +1,6 @@
 name: Deploy public MCP no-auth
 
-# Release platform-labelled service progress schematics to the public MCP service.
+# Release optional MCP Apps inline and interactive service schematics.
 
 on:
   push:
