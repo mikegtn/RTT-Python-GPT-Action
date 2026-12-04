@@ -122,12 +122,11 @@ execution concurrency and the upstream RTT rate limits.
 ## Skills
 
 The repository still contains the existing `realtime-trains` skill and preserved
-references for local/package testing. Version 0.1.0 of the public directory
-submission is intentionally **MCP-tools-only**. The public MCP endpoint therefore
-does not advertise the draft MCP Skills extension or expose skill resources for
-submission import.
+references for local/package testing. The public MCP endpoint does not advertise the draft MCP Skills extension or
+expose skill resources for submission import. It exposes only the versioned
+MCP Apps schematic UI resource in addition to the existing tools.
 
-This keeps the first public release on stable MCP behaviour. A later release can
+The existing non-UI tool workflow remains available. A later release can
 add imported skills after the workflow and resource manifest are reviewed against
 the then-current Skills extension.
 
@@ -195,3 +194,25 @@ actually granted.
 The display name is TrainBrain. Existing package IDs and skill resource URIs retain
 `realtime-trains` for connection compatibility. Realtime Trains remains the data
 provider attribution, rather than the name of this independent assistant.
+
+## Interactive service schematic (MCP Apps)
+
+`getServiceSchematic` advertises `ui://trainbrain/schematic-v1.html` using
+`_meta.ui.resourceUri`. Compatible clients can render the interactive station
+list or original PNG inline, expand individual calls, request fullscreen when
+the host supports it, and refresh the exact dated service on demand. The
+schematic view's bounded data is returned in result metadata from the same RTT
+record as progress and PNG. The public structured result, native PNG and
+fallback link remain unchanged; clients without UI support can ignore metadata.
+
+Historical refresh keeps the original explicit cutoff. Platform values are
+conservatively restricted to booked values in historical replay. The app makes
+no direct backend requests; tool calls use the host bridge. Only the fixed
+TrainBrain PNG origin is allowed for static assets. No credentials, external
+scripts, or skill resources are exposed.
+
+Before directory publication, test with a compatible development host and
+ChatGPT developer mode on desktop and mobile. Existing directory imports may
+need a refresh/review to discover UI metadata. Deployment alone does not prove
+host rendering. Use the versioned resource URI as a cache key for future
+breaking component changes.
