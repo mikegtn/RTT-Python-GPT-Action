@@ -34,6 +34,33 @@ def timing_color(timing):
     return RED if delay.total_seconds() > 60 else TEAL
 
 
+def platform_label(call, cutoff, *, replay=False):
+    """Return labelled RTT platform and any differing booked platform.
+
+    Platform metadata has no observation timestamp. In historical replay,
+    only the currently retrieved booked value can be shown safely.
+    """
+    if not passenger_call(call):
+        return '—', None
+    platform = (call.get('locationMetadata') or {}).get('platform') or {}
+    if not isinstance(platform, dict):
+        return '—', None
+
+    def value(kind):
+        raw = platform.get(kind)
+        return ' '.join(raw.split()) if isinstance(raw, str) and raw.strip() else None
+
+    booked = value('planned')
+    if not replay:
+        actual = value('actual')
+        forecast = value('forecast')
+        if actual and (observed(call, 'arrival', cutoff) or observed(call, 'departure', cutoff)):
+            return f'{actual} · Actual', f'Booked {booked}' if booked and booked != actual else None
+        if forecast:
+            return f'{forecast} · Forecast', f'Booked {booked}' if booked and booked != forecast else None
+    return (f'{booked} · Booked', None) if booked else ('—', None)
+
+
 def render(service, progress):
     from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
@@ -54,7 +81,8 @@ def render(service, progress):
                 pass
         return ImageFont.load_default(size=size)
 
-    image = Image.new('RGB', (WIDTH, 366 + len(calls) * 48 + 206), '#f5f8fa')
+    replay = timestamp(progress['retrievedAt'], require_offset=True) != cutoff
+    image = Image.new('RGB', (WIDTH, 366 + len(calls) * 48 + 234), '#f5f8fa')
     draw = ImageDraw.Draw(image)
 
     def text(x, y, value, size=22, color=INK, bold=False, width=None):
@@ -105,6 +133,7 @@ def render(service, progress):
     else:
         text(51, 219, 'Not started in the available reports. Missing reports do not prove no movement.', 20, width=1000)
     text(133, 315, 'PASSENGER STOPS · SERVICE ORDER', 16, MUTED, True)
+    text(520, 315, 'PLATFORM', 16, MUTED, True)
     text(700, 315, 'BOOKED', 16, MUTED, True)
     text(870, 315, 'ACTUAL', 16, MUTED, True)
     ys = {i: 368 + row * 48 for row, (i, _) in enumerate(calls)}
@@ -156,7 +185,11 @@ def render(service, progress):
         name = (call.get('location') or {}).get('description') or 'Unnamed stop'
         if cancelled:
             name += ' · cancelled / not calling'
-        text(133, y-14, name, 22, MUTED if cancelled else INK, active, 543)
+        text(133, y-14, name, 22, MUTED if cancelled else INK, active, 371)
+        platform, booked_platform = platform_label(call, cutoff, replay=replay)
+        text(520, y-18 if booked_platform else y-12, platform, 18, INK if platform != '—' else MUTED, active, 165)
+        if booked_platform:
+            text(520, y+3, booked_platform, 14, MUTED, width=165)
         # Never reveal future actuals or infer observations from forecasts.
         observations = []
         if temporal.get('isInterpolated') is not True:
@@ -189,7 +222,10 @@ def render(service, progress):
     text(42, footer+49, 'Schematic, not to scale. Train symbol identifies a station or segment, not distance travelled.', 18, MUTED, width=1032)
     text(42, footer+77, 'Missing reports do not prove current position. Historical replay uses the record retrieved today.', 18, MUTED, width=1032)
     text(42, footer+109, 'Red: over 1 min late · Teal: within 1 min / early · Glow: current report · Grey: unknown / ahead', 17, MUTED, width=1032)
-    text(42, footer+139, progress['uniqueIdentity'], 16, MUTED, width=1032)
+    platform_note = ('Platforms: current booked values only in historical replay.' if replay else
+                     'Platforms: RTT actual (with movement report), forecast or booked; — unavailable / not calling.')
+    text(42, footer+139, platform_note, 17, MUTED, width=1032)
+    text(42, footer+167, progress['uniqueIdentity'], 16, MUTED, width=1032)
     output = BytesIO()
     image.save(output, format='PNG')
     return output.getvalue(), image.size, headline
