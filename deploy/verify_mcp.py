@@ -59,7 +59,16 @@ async def verify(args):
                 assert len(listed.tools) == len(EXPECTED_TOOLS)
                 assert {tool.name for tool in listed.tools} == EXPECTED_TOOLS
                 assert initialized.serverInfo.name == "trainbrain"
-                assert not initialized.capabilities.resources
+                assert initialized.capabilities.resources
+                uri = "ui://trainbrain/schematic-v1.html"
+                resources = await session.list_resources()
+                assert {str(r.uri) for r in resources.resources} == {uri}
+                resource = await session.read_resource(uri)
+                assert len(resource.contents) == 1
+                view = resource.contents[0]
+                assert view.mimeType == "text/html;profile=mcp-app"
+                assert "ui/initialize" in view.text
+                assert view.meta["ui"]["csp"]["resourceDomains"] == ["https://rail.mikegtn.net"]
                 schemas = {tool.name: tool.outputSchema for tool in listed.tools}
                 for tool in listed.tools:
                     raw = tool.model_dump(by_alias=True)
@@ -70,6 +79,8 @@ async def verify(args):
                         f"{tool.name} missing noauth compatibility mirror"
                     )
                     assert tool.outputSchema, f"{tool.name} missing output schema"
+                    ui = (raw.get("_meta") or {}).get("ui")
+                    assert (ui == {"resourceUri": uri}) if tool.name == "getServiceSchematic" else ui is None
                 print(json.dumps({
                     "protocol": initialized.protocolVersion,
                     "tools": [t.name for t in listed.tools],
@@ -92,6 +103,10 @@ async def verify(args):
                     assert isinstance(data, dict), f'{name} missing structured result'
                     assert 'requestEvidence' not in data and 'sourceRequestEvidence' not in data
                     validate(data, schemas[name])
+                    if name == "getServiceSchematic":
+                        ui_data = (result.meta or {}).get("trainbrainSchematic")
+                        assert ui_data and ui_data["uniqueIdentity"] == parameters["unique_identity"]
+                        assert ui_data["stops"] and len(ui_data["stops"]) <= 120
                     if parameters.get('include_image') or name == 'getServiceSchematic':
                         value = data
                         assert 'imageError' not in value, value
