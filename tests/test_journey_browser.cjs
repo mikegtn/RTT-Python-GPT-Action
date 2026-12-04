@@ -108,3 +108,44 @@ test("single-service map request preserves exact dated identity and returned end
   assert.match(h.get("map-note").textContent,/unavailable/);
  }finally{h.dom.window.close()}
 });
+
+test("TIGER enrichment uses exact dated identity and station; renders only reported class and orientation",async()=>{
+ const live=JSON.parse(JSON.stringify(response));live._meta.trainbrainSchematic.replay=false;
+ const lookup={unique_identity:id,uid:"G01162",departure_date:"2026-09-19",stations:[{station:"TAU",tiploc:"TAUNTON",name:"Taunton",callIndex:0},{station:"TVP",tiploc:"TIVIPW",name:"Tiverton Parkway",callIndex:1}]};
+ live._meta.trainbrainSchematic.tigerLookup=lookup;
+ live._meta.trainbrainSchematic.allocations=[{index:0,leadingClass:"802",vehicles:3,units:[{identity:"802112",stockType:"unit",vehicles:3}]}];
+ let tiger={structuredContent:{rtt:{scheduleMetadata:{uniqueIdentity:id}},coachEnrichmentApplied:true,conflicts:[],tiger:{source:"TIGER",uid:"G01162",station:"TAUNTON",departureDate:"2026-09-19",dateVerified:true,orientationKnown:true,totalCoaches:3,coaches:[{coachLetter:"K",coachNumber:1,firstClass:true,standardClass:false,position:"front"},{coachLetter:"J",coachNumber:2,firstClass:true,standardClass:true,position:"intermediate",wheelchairs:true},{coachLetter:"A",coachNumber:3,firstClass:null,standardClass:null,position:"rear"}]}}};
+ const h=await setup({result:live,asOf:null,toolHandler:()=>tiger});
+ try{
+  h.get("formation-tab").click();assert.equal(h.get("coach-panel").hidden,false);
+  assert.equal(h.messages.filter(m=>m.method==="tools/call").length,0);
+  h.get("load-coaches").click();await turn();
+  assert.deepEqual(h.messages.find(m=>m.method==="tools/call").params,{name:"getTigerServiceDetails",arguments:{unique_identity:id,uid:"G01162",departure_date:"2026-09-19",station:"TAU",tiploc:"TAUNTON"}});
+  assert.match(h.get("coach-list").textContent,/KFirst reportedCoach 1Front/);
+  assert.match(h.get("coach-list").textContent,/First \/ Standard/);
+  assert.match(h.get("coach-list").textContent,/Class not indicated/);
+  assert.match(h.get("coach-list").textContent,/Wheelchair/);
+  assert.match(h.get("coach-note").textContent,/front to rear/);
+  tiger.structuredContent.tiger.orientationKnown=false;
+  h.get("load-coaches").click();await turn();
+  assert.match(h.get("coach-note").textContent,/Direction unknown/);
+  assert.doesNotMatch(h.get("coach-list").textContent,/Front|Rear/);
+  tiger.structuredContent.tiger.departureDate="2026-09-20";
+  h.get("load-coaches").click();await turn();assert.equal(h.get("coach-list").children.length,0);
+  assert.match(h.get("coach-note").textContent,/not verified/);
+  tiger.structuredContent.tiger.departureDate="2026-09-19";
+  tiger.structuredContent.conflicts=[{field:"totalCoaches",rtt:9,tiger:3}];
+  h.get("load-coaches").click();await turn();assert.match(h.get("coach-note").textContent,/disagree/);
+  assert.match(h.get("formation-list").textContent,/802112/);
+  tiger.structuredContent.conflicts=[];
+  h.get("load-coaches").click();await turn();assert.equal(h.get("coach-list").children.length,3);
+  h.get("coach-station").value="1";h.get("coach-station").dispatchEvent(new h.dom.window.Event("change"));
+  assert.equal(h.get("coach-list").children.length,0);
+ }finally{h.dom.window.close()}
+});
+test("TIGER lookup suppressed in historical replay",async()=>{
+ const replay=JSON.parse(JSON.stringify(response));replay._meta.trainbrainSchematic.tigerLookup={unique_identity:id,stations:[{station:"TAU",tiploc:"TAUNTON",name:"Taunton",callIndex:0}]};
+ const h=await setup({result:replay});
+ try{h.get("formation-tab").click();assert.equal(h.get("coach-panel").hidden,true);h.get("load-coaches").click();await turn();assert.equal(h.messages.filter(m=>m.method==="tools/call").length,0)}
+ finally{h.dom.window.close()}
+});
