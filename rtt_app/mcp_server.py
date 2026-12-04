@@ -32,7 +32,7 @@ from .cli import load_dotenv
 from .mcp_tools import RailWorkflows
 from .railway_service import create_railway_service
 from .tiger_icons import ICONS
-from .schematic_ui import UI_URI, UI_MIME, UI_META, ui_html
+from .schematic_ui import UI_URI, LEGACY_UI_URI, UI_TOOLS, UI_MIME, UI_META, ui_html
 
 LOG = logging.getLogger("rtt.mcp")
 NOAUTH_SCHEMES = [{"type": "noauth"}]
@@ -132,22 +132,22 @@ def create_server(backend, progress_images=None):
                 **{k: v for k, v in entry.items() if k != "path"},
                 securitySchemes=NOAUTH_SCHEMES,
                 **{"_meta": {"securitySchemes": NOAUTH_SCHEMES,
-                             **({"ui": {"resourceUri": UI_URI}}
-                                if entry["name"] == "getServiceSchematic" else {})}},
+                             **({"ui": {"resourceUri": UI_URI}, "openai/outputTemplate": UI_URI}
+                                if entry["name"] in UI_TOOLS else {})}},
             )
             for entry in workflows.catalog.values()
         ]
 
     @server.list_resources()
     async def list_resources():
-        return [types.Resource(name="TrainBrain service schematic", uri=UI_URI,
-                               mimeType=UI_MIME, description="Inline PNG and interactive railway stops")]
+        return [types.Resource(name="TrainBrain journey", uri=UI_URI,
+                               mimeType=UI_MIME, description="Journey map, service progress, platforms and reported formation")]
 
     @server.read_resource()
     async def read_resource(uri):
-        if str(uri) != UI_URI:
+        if str(uri) not in {UI_URI, LEGACY_UI_URI}:
             raise McpError(types.ErrorData(code=types.INVALID_PARAMS, message="Unknown resource"))
-        return [ReadResourceContents(ui_html(), UI_MIME, UI_META)]
+        return [ReadResourceContents(ui_html(str(uri)), UI_MIME, UI_META)]
 
     @server.call_tool()
     async def call_tool(name, arguments):
@@ -194,12 +194,16 @@ def create_server(backend, progress_images=None):
             if png:
                 content.append(types.ImageContent(type="image", mimeType="image/png",
                                                  data=base64.b64encode(png).decode("ascii")))
+        ui_result = {}
+        if name == "getServiceSchematic" and body.get("schematicUi"):
+            ui_result["trainbrainSchematic"] = body["schematicUi"]
+        if name == "getJourneyRoute":
+            ui_result["trainbrainJourney"] = {"legs": arguments["legs"]}
         return types.CallToolResult(
             content=content,
             structuredContent=result,
             isError=False,
-            **({"_meta": {"trainbrainSchematic": body["schematicUi"]}}
-               if name == "getServiceSchematic" and body.get("schematicUi") else {}),
+            **({"_meta": ui_result} if ui_result else {}),
         )
 
     # Only the fixed UI resource is exposed; packaged skills remain local.
