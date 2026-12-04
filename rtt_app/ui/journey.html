@@ -27,6 +27,12 @@ a{color:var(--accent)}footer{font-size:12px;margin-top:12px;overflow-wrap:anywhe
 #map-image{width:100%;height:auto;border-radius:8px}#journey-panel,#map-panel,#formation-panel{padding:10px;border:1px solid var(--line);border-radius:10px;margin:8px 0}
 #leg-select{max-width:100%;font:inherit;background:var(--panel);color:var(--ink);padding:7px;border:1px solid var(--line);border-radius:8px}
 #formation-list{padding:0;list-style:none}#formation-list li{padding:7px 0;border-bottom:1px solid var(--line)}#formation-list li:before,#formation-list li:after{display:none}
+#coach-list{display:flex;flex-wrap:wrap;gap:7px;list-style:none;padding:0}
+#coach-list li{border:1px solid var(--line);border-radius:8px;padding:7px 10px;min-width:75px;background:var(--panel);text-align:center}
+#coach-list li:before,#coach-list li:after{display:none}
+#coach-list li.first{border-color:var(--accent);background:var(--active)}
+#coach-list strong{display:block;font-size:19px}
+#coach-station{max-width:100%;font:inherit;background:var(--panel);color:var(--ink);padding:7px;border:1px solid var(--line);border-radius:8px}
 </style>
 </head>
 <body><main id="app">
@@ -40,7 +46,8 @@ a{color:var(--accent)}footer{font-size:12px;margin-top:12px;overflow-wrap:anywhe
 <ol id="stops" aria-label="Passenger stops in service order"></ol>
 <img id="png" alt="Service progress schematic" hidden>
 <section id="map-panel" hidden><p id="map-note" role="status"></p><img id="map-image" alt="Rail route map snapshot" hidden><div class="actions"><button id="load-map">Generate map</button><button id="open-map" hidden>Open interactive map</button></div></section>
-<section id="formation-panel" hidden><strong>Reported formation</strong><p id="formation-note" class="muted"></p><ul id="formation-list"></ul></section>
+<section id="formation-panel" hidden><strong>Reported formation</strong><p id="formation-note" class="muted"></p><ul id="formation-list"></ul>
+<div id="coach-panel" hidden><strong>TIGER coach details</strong><div class="actions"><label for="coach-station">Station</label><select id="coach-station"></select><button id="load-coaches">Load coach letters &amp; classes</button></div><p id="coach-note" class="muted" role="status"></p><ul id="coach-list" aria-label="Reported coaches"></ul></div></section>
 <footer><span id="basis">RTT actual movement reports; not GPS. Schematic, not to scale.</span><br><span id="identity"></span></footer>
 </main>
 <script>
@@ -60,6 +67,7 @@ function context(ctx={}){if(ctx.theme==="light"||ctx.theme==="dark")document.doc
 function buttons(){const has=!!current,png=has&&trustedPNG(current.imageUrl),canCall=ready&&!!hostCapabilities.serverTools&&!busy;
  $("refresh").disabled=!canCall||!has;$("stations").disabled=!view;$("image").disabled=!png;$("open").hidden=!png||!hostCapabilities.openLinks;
  $("map-tab").disabled=!journey&&!serviceLeg();$("formation-tab").disabled=!view;
+ $("load-coaches").disabled=!canCall||!view?.tigerLookup?.stations?.length;$("coach-station").disabled=busy;
  $("load-leg").disabled=!canCall||!journey;$("leg-select").disabled=busy;
  $("load-map").disabled=!canCall||(!journey&&!serviceLeg());$("load-map").textContent=mapResult?"Generate snapshot":"Generate map";
  $("open-map").hidden=!trustedMap(mapResult?.mapUrl)||!hostCapabilities.openLinks;
@@ -88,6 +96,36 @@ function renderJourney(result){
  $("leg-select").replaceChildren();legs.forEach((l,i)=>{const opt=element("option",route.legs[i].origin.name+" → "+route.legs[i].destination.name);opt.value=String(i);$("leg-select").append(opt)});
  try{setMap(route)}catch(e){$("map-note").textContent="Map not available for this route."}
  $("notice").textContent="Load a service for progress, platforms and formation, or generate a route snapshot.";mode="map";buttons();return true;
+}
+function resetCoaches(){
+ $("coach-list").replaceChildren();$("coach-station").replaceChildren();
+ const lookup=view?.tigerLookup,stations=lookup?.stations||[];
+ $("coach-panel").hidden=!stations.length||!!view?.replay;
+ $("coach-note").textContent="Select a station to retrieve dated TIGER coach evidence. Availability varies by operator and service.";
+ for(const [i,s] of stations.entries()){const opt=element("option",s.name);opt.value=String(i);$("coach-station").append(opt)}
+ if(stations.length){const preferred=stations.findIndex(s=>s.station===selectedLeg?.origin||s.callIndex===current?.at?.callIndex||s.callIndex===current?.from?.callIndex);if(preferred>=0)$("coach-station").value=String(preferred)}
+}
+function showCoaches(result,lookup,station){
+ $("coach-list").replaceChildren();
+ const evidence=result?.structuredContent,t=evidence?.tiger;
+ if(result?.isError||!t){$("coach-note").textContent="TIGER coach details unavailable for this station. RTT formation retained.";return}
+ if(evidence.coachEnrichmentApplied!==true||evidence.rtt?.scheduleMetadata?.uniqueIdentity!==lookup.unique_identity||t.source!=="TIGER"||t.uid!==lookup.uid||t.departureDate!==lookup.departure_date||t.dateVerified!==true||t.station!==station.tiploc||!Array.isArray(evidence.conflicts)||evidence.conflicts.length){
+  $("coach-note").textContent=evidence.conflicts?.length?"RTT and TIGER disagree; coach details not attached to this service. RTT formation retained.":"TIGER dated service/station match or coach data not verified. RTT formation retained.";return
+ }
+ if(!Array.isArray(t.coaches)||!t.coaches.length||t.coaches.length>120||t.totalCoaches!==t.coaches.length||t.coaches.some(c=>!c||typeof c!=="object")){$("coach-note").textContent="No usable TIGER coach list. RTT formation retained.";return}
+ const when=typeof t.retrievedAt==="string"?new Date(t.retrievedAt):null;
+ $("coach-note").textContent="TIGER · "+station.name+" · "+(t.orientationKnown===true?"Reported front to rear":"Direction unknown; listed order is not front to rear")+(when&&!isNaN(when)?" · Retrieved "+when.toLocaleString("en-GB",{timeZone:"Europe/London",timeZoneName:"short"}):"")+". Class and facilities only where reported.";
+ for(const c of t.coaches){
+  const li=element("li",undefined,c.firstClass===true?"first":undefined);
+  li.append(element("strong",typeof c.coachLetter==="string"&&c.coachLetter.trim()?c.coachLetter:"—"));
+  const cls=c.firstClass===true&&c.standardClass===true?"First / Standard":c.firstClass===true?"First reported":c.standardClass===true?"Standard reported":"Class not indicated";
+  li.append(element("span",cls,"meta"));
+  if(Number.isInteger(c.coachNumber))li.append(element("span","Coach "+c.coachNumber,"meta"));
+  if(t.orientationKnown===true&&["front","rear","frontAndRear"].includes(c.position))li.append(element("small",c.position==="frontAndRear"?"Front / rear":c.position==="front"?"Front":"Rear"));
+  const facilities=[["wheelchairs","Wheelchair"],["bikeStorage","Cycles"],["catering","Catering"]].filter(([k])=>c[k]===true).map(([,v])=>v);
+  if(facilities.length)li.append(element("span",facilities.join(" · "),"meta"));
+  $("coach-list").append(li)
+ }
 }
 function renderFormation(){
  $("formation-list").replaceChildren();
@@ -136,11 +174,20 @@ function render(result){
  }
  if(trustedPNG(data.imageUrl)){$("png").src=data.imageUrl;$("png").alt=data.imageAlt||"Service progress schematic"}else $("png").removeAttribute("src");
  if(!view)mode="image";else if(!trustedPNG(data.imageUrl))mode="interactive";
- renderFormation();buttons();return true
+ resetCoaches();renderFormation();buttons();return true
 }
 $("stations").onclick=()=>{mode="interactive";buttons()};$("image").onclick=()=>{mode="image";buttons()};
 $("map-tab").onclick=()=>{mode="map";if(!mapResult)$("map-note").textContent="Generate a route map for the full reported service. Geometry is inferred from RTT schedule points, not GPS.";buttons()};
 $("formation-tab").onclick=()=>{mode="formation";renderFormation();buttons()};
+$("coach-station").onchange=()=>{$("coach-list").replaceChildren();$("coach-note").textContent="Load TIGER details for this station."};
+$("load-coaches").onclick=async()=>{
+ if(busy||!current||!view?.tigerLookup||view.replay)return;
+ const lookup=view.tigerLookup,station=lookup.stations[Number($("coach-station").value)];if(!station||lookup.unique_identity!==current.uniqueIdentity)return;
+ busy=true;buttons();$("coach-list").replaceChildren();$("coach-note").textContent="Checking exact dated service with TIGER…";
+ try{const args={unique_identity:lookup.unique_identity,uid:lookup.uid,departure_date:lookup.departure_date,station:station.station,tiploc:station.tiploc};
+  const result=await request("tools/call",{name:"getTigerServiceDetails",arguments:args},210000);showCoaches(result,lookup,station)
+ }catch(e){$("coach-note").textContent="TIGER lookup failed. RTT formation retained."}finally{busy=false;buttons()}
+};
 $("load-leg").onclick=async()=>{if(busy||!journey)return;const leg=journey.legs[Number($("leg-select").value)];if(!leg)return;busy=true;buttons();$("notice").textContent="Loading selected service…";
  const old=current,oldLeg=selectedLeg;try{const result=await request("tools/call",{name:"getServiceSchematic",arguments:{unique_identity:leg.unique_identity}},210000);current=null;selectedLeg=leg;
  if(!render(result)){current=old;selectedLeg=oldLeg}else{mode=view?"interactive":"image";buttons()}}
