@@ -197,7 +197,7 @@ provider attribution, rather than the name of this independent assistant.
 
 ## Interactive service schematic (MCP Apps)
 
-`getServiceSchematic` advertises `ui://trainbrain/schematic-v1.html` using
+`getServiceSchematic` and `getJourneyRoute` advertise `ui://trainbrain/journey-v2.html` using
 `_meta.ui.resourceUri`. Compatible clients can render the interactive station
 list or original PNG inline, expand individual calls, request fullscreen when
 the host supports it, and refresh the exact dated service on demand. The
@@ -216,3 +216,29 @@ ChatGPT developer mode on desktop and mobile. Existing directory imports may
 need a refresh/review to discover UI metadata. Deployment alone does not prove
 host rendering. Use the versioned resource URI as a cache key for future
 breaking component changes.
+
+
+### Unified journey view (v2)
+
+The same component opens from a mapped itinerary or a single service. A journey
+retains the exact input legs and offers explicit selection of each service.
+The progress and formation panels refer to the full selected service, not
+necessarily just the travelled section. The map is the selected itinerary (or
+full single service when generated from the schematic); request a snapshot
+explicitly and open the original interactive geographic map via the host link.
+Geometry is inferred from schedule points, not GPS. No nested map iframe,
+additional network origins, background polling, or new public tools are needed.
+Formation uses RTT allocations associated with individual calls; unknown
+allocations and suppressed identities are not guessed. Historical replays
+hide untimestamped formations. The formation panel offers an explicit, station-specific TIGER lookup using
+the existing tool. It displays reported coach letters, First/Standard flags,
+and positively indicated facilities only after the server's exact RTT
+UID/date/station reconciliation succeeds with no coach-count conflicts.
+Unknown orientation is labelled; no coach letters, class or order are inferred.
+Historical replay hides TIGER enrichment. Missing or conflicting TIGER data
+leaves the original RTT formation intact.
+
+The v2 resource declares standard UI metadata plus the ChatGPT outputTemplate
+compatibility alias, app domain, and supported display modes. The original v1
+resource remains readable for cached clients. Refresh the registration to
+discover v2; actual ChatGPT mounting remains an independent test.

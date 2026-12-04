@@ -1,6 +1,6 @@
 name: Deploy public MCP no-auth
 
-# Release optional MCP Apps inline and interactive service schematics.
+# Release unified TrainBrain journey UI and compatible UI descriptors.
 
 on:
   push:
