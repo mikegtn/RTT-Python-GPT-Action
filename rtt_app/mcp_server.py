@@ -19,6 +19,8 @@ import time
 
 from mcp import types
 from mcp.server.lowlevel import Server
+from mcp.server.lowlevel.server import ReadResourceContents
+from mcp.shared.exceptions import McpError
 from mcp.server.stdio import stdio_server
 from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
 from mcp.server.transport_security import TransportSecuritySettings
@@ -30,6 +32,7 @@ from .cli import load_dotenv
 from .mcp_tools import RailWorkflows
 from .railway_service import create_railway_service
 from .tiger_icons import ICONS
+from .schematic_ui import UI_URI, UI_MIME, UI_META, ui_html
 
 LOG = logging.getLogger("rtt.mcp")
 NOAUTH_SCHEMES = [{"type": "noauth"}]
@@ -128,10 +131,23 @@ def create_server(backend, progress_images=None):
             types.Tool(
                 **{k: v for k, v in entry.items() if k != "path"},
                 securitySchemes=NOAUTH_SCHEMES,
-                **{"_meta": {"securitySchemes": NOAUTH_SCHEMES}},
+                **{"_meta": {"securitySchemes": NOAUTH_SCHEMES,
+                             **({"ui": {"resourceUri": UI_URI}}
+                                if entry["name"] == "getServiceSchematic" else {})}},
             )
             for entry in workflows.catalog.values()
         ]
+
+    @server.list_resources()
+    async def list_resources():
+        return [types.Resource(name="TrainBrain service schematic", uri=UI_URI,
+                               mimeType=UI_MIME, description="Inline PNG and interactive railway stops")]
+
+    @server.read_resource()
+    async def read_resource(uri):
+        if str(uri) != UI_URI:
+            raise McpError(types.ErrorData(code=types.INVALID_PARAMS, message="Unknown resource"))
+        return [ReadResourceContents(ui_html(), UI_MIME, UI_META)]
 
     @server.call_tool()
     async def call_tool(name, arguments):
@@ -182,11 +198,11 @@ def create_server(backend, progress_images=None):
             content=content,
             structuredContent=result,
             isError=False,
+            **({"_meta": {"trainbrainSchematic": body["schematicUi"]}}
+               if name == "getServiceSchematic" and body.get("schematicUi") else {}),
         )
 
-    # Version 0.1.0 is intentionally MCP-tools-only. The packaged skill remains
-    # available to local/plugin-package installs but is not exposed for submission
-    # import through this public MCP endpoint.
+    # Only the fixed UI resource is exposed; packaged skills remain local.
 
     return server
 
