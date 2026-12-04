@@ -230,8 +230,13 @@ Geometry is inferred from schedule points, not GPS. No nested map iframe,
 additional network origins, background polling, or new public tools are needed.
 Formation uses RTT allocations associated with individual calls; unknown
 allocations and suppressed identities are not guessed. Historical replays
-hide untimestamped formations. Detailed TIGER coach layout remains available
-through its separate existing tool, not in this view.
+hide untimestamped formations. The formation panel offers an explicit, station-specific TIGER lookup using
+the existing tool. It displays reported coach letters, First/Standard flags,
+and positively indicated facilities only after the server's exact RTT
+UID/date/station reconciliation succeeds with no coach-count conflicts.
+Unknown orientation is labelled; no coach letters, class or order are inferred.
+Historical replay hides TIGER enrichment. Missing or conflicting TIGER data
+leaves the original RTT formation intact.
 
 The v2 resource declares standard UI metadata plus the ChatGPT outputTemplate
 compatibility alias, app domain, and supported display modes. The original v1
