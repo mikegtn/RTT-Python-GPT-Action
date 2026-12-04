@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TrainBrain journey</title>
+<style>
+:root{color-scheme:light dark;--ink:#19333e;--muted:#536875;--line:#d4dfe3;--panel:#f5f8fa;--accent:#087f82;--late:#b62531;--active:#e2f2f1}
+:root[data-theme=dark]{--ink:#e5edf2;--muted:#aabcc6;--line:#41515b;--panel:#23313a;--accent:#70d9cf;--late:#ff9b9f;--active:#254740}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--ink:#e5edf2;--muted:#aabcc6;--line:#41515b;--panel:#23313a;--accent:#70d9cf;--late:#ff9b9f;--active:#254740}}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);font:14px/1.5 system-ui,sans-serif}
+main{padding:12px;max-width:960px;margin:auto}h1{font-size:20px;line-height:1.25;margin:5px 0}p{margin:5px 0}.muted,small{color:var(--muted)}
+header{padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+#status{font-size:15px;font-weight:650;color:var(--accent)}#notice{color:var(--muted);overflow-wrap:anywhere}
+.actions{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}button{font:inherit;color:inherit;background:transparent;border:1px solid var(--line);padding:7px 11px;border-radius:9px;cursor:pointer}button:disabled{opacity:.5;cursor:default}button[aria-pressed=true]{background:var(--active);border-color:var(--accent)}
+button:focus-visible,summary:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#stops{list-style:none;margin:0;padding:0;position:relative}li{position:relative;padding:0 0 0 24px}li:not(:last-child):before{content:"";position:absolute;top:16px;bottom:-16px;left:8px;width:3px;background:var(--line)}
+li.passed:before{background:var(--accent)}li.late-segment:before{background:var(--late)}li.segment:before{background:var(--accent);width:5px;box-shadow:0 0 6px var(--accent)}
+li:after{content:"";position:absolute;top:15px;left:3px;width:10px;height:10px;border:2px solid var(--muted);background:var(--panel);border-radius:50%}
+li.active:after{background:var(--accent);border-color:var(--accent);box-shadow:0 0 5px var(--accent)}
+details{border-bottom:1px solid var(--line);padding:6px 4px}li.active details{background:var(--active);border-radius:8px}
+summary{cursor:pointer;list-style:none;display:grid;grid-template-columns:minmax(0,1fr) minmax(76px,auto);gap:6px;align-items:center;padding:4px}
+summary::-webkit-details-marker{display:none}.station{font-weight:600;overflow-wrap:anywhere}.platform{text-align:right;font-size:12px;overflow-wrap:anywhere;max-width:130px}.platform strong{font-size:14px}
+.meta{display:block;font-size:12px;color:var(--muted);font-weight:400}.late{color:var(--late)}.on-time{color:var(--accent)}
+.call-details{padding:4px 8px 8px;color:var(--muted)}.call-details div{margin:3px 0}#png{width:100%;height:auto;display:block;border-radius:8px}#png[hidden],[hidden]{display:none!important}
+a{color:var(--accent)}footer{font-size:12px;margin-top:12px;overflow-wrap:anywhere}
+#map-image{width:100%;height:auto;border-radius:8px}#journey-panel,#map-panel,#formation-panel{padding:10px;border:1px solid var(--line);border-radius:10px;margin:8px 0}
+#leg-select{max-width:100%;font:inherit;background:var(--panel);color:var(--ink);padding:7px;border:1px solid var(--line);border-radius:8px}
+#formation-list{padding:0;list-style:none}#formation-list li{padding:7px 0;border-bottom:1px solid var(--line)}#formation-list li:before,#formation-list li:after{display:none}
+</style>
+</head>
+<body><main id="app">
+<header><small id="operator">TrainBrain</small><h1 id="title">Service schematic</h1><p id="status" role="status">Connecting…</p><small id="evaluated"></small></header>
+<section id="journey-panel" hidden><strong id="journey-title">Journey</strong><p id="journey-note" class="muted"></p><label for="leg-select">Selected service </label><select id="leg-select"></select><button id="load-leg">Load service</button></section>
+<div class="actions">
+<button id="stations" aria-pressed="true" disabled>Interactive</button><button id="image" aria-pressed="false" disabled>Original PNG</button>
+<button id="map-tab" disabled>Route map</button><button id="formation-tab" disabled>Formation</button><button id="refresh" disabled>Refresh</button><button id="expand" hidden>Fullscreen</button><button id="open" hidden>Open PNG</button>
+</div>
+<p id="notice" role="status"></p>
+<ol id="stops" aria-label="Passenger stops in service order"></ol>
+<img id="png" alt="Service progress schematic" hidden>
+<section id="map-panel" hidden><p id="map-note" role="status"></p><img id="map-image" alt="Rail route map snapshot" hidden><div class="actions"><button id="load-map">Generate map</button><button id="open-map" hidden>Open interactive map</button></div></section>
+<section id="formation-panel" hidden><strong>Reported formation</strong><p id="formation-note" class="muted"></p><ul id="formation-list"></ul></section>
+<footer><span id="basis">RTT actual movement reports; not GPS. Schematic, not to scale.</span><br><span id="identity"></span></footer>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const pending=new Map(); let seq=0, ready=false, tornDown=false, input={}, current=null, view=null, mode="interactive", busy=false, displayMode="inline", hostCapabilities={}, lastSize="";
+let journey=null,selectedLeg=null,mapResult=null,mapImage=null;
+const trustedMap=value=>typeof value==="string"&&/^https:\/\/rail\.mikegtn\.net\/mcp\/assets\/maps\/[a-f0-9]{24}$/.test(value);
+const trustedPNG=value=>typeof value==="string"&&/^https:\/\/rail\.mikegtn\.net\/mcp\/progress\/[a-f0-9]{32}\.png$/.test(value);
+function post(message){if(!tornDown&&window.parent!==window)window.parent.postMessage({jsonrpc:"2.0",...message},"*")}
+function request(method,params,timeout=20000){return new Promise((resolve,reject)=>{if(tornDown){reject(new Error("View closed"));return}const id=++seq;const timer=setTimeout(()=>{pending.delete(id);reject(new Error("Host request timed out"))},timeout);pending.set(id,{resolve,reject,timer});post({id,method,params})})}
+function notify(method,params={}){post({method,params})}
+function element(tag,value,cls){const e=document.createElement(tag);if(value!==undefined)e.textContent=value;if(cls)e.className=cls;return e}
+function context(ctx={}){if(ctx.theme==="light"||ctx.theme==="dark")document.documentElement.dataset.theme=ctx.theme;if(ctx.displayMode)displayMode=ctx.displayMode;
+ if(Array.isArray(ctx.availableDisplayModes))$("expand").hidden=!ctx.availableDisplayModes.includes("fullscreen");
+ $("expand").textContent=displayMode==="fullscreen"?"Return inline":"Fullscreen"}
+function buttons(){const has=!!current,png=has&&trustedPNG(current.imageUrl),canCall=ready&&!!hostCapabilities.serverTools&&!busy;
+ $("refresh").disabled=!canCall||!has;$("stations").disabled=!view;$("image").disabled=!png;$("open").hidden=!png||!hostCapabilities.openLinks;
+ $("map-tab").disabled=!journey&&!serviceLeg();$("formation-tab").disabled=!view;
+ $("load-leg").disabled=!canCall||!journey;$("leg-select").disabled=busy;
+ $("load-map").disabled=!canCall||(!journey&&!serviceLeg());$("load-map").textContent=mapResult?"Generate snapshot":"Generate map";
+ $("open-map").hidden=!trustedMap(mapResult?.mapUrl)||!hostCapabilities.openLinks;
+ for(const [id,tab] of [["stations","interactive"],["image","image"],["map-tab","map"],["formation-tab","formation"]])$(id).setAttribute("aria-pressed",String(mode===tab));
+ $("stops").hidden=mode!=="interactive"||!view;$("png").hidden=mode!=="image"||!png;$("map-panel").hidden=mode!=="map";$("formation-panel").hidden=mode!=="formation";
+}
+function serviceLeg(){
+ if(!view||view.replay)return null;
+ const stops=view.stops.filter(s=>s.calling);const first=stops[0],last=stops.at(-1);
+ return first?.code&&last?.code&&first.code!==last.code?{unique_identity:current.uniqueIdentity,origin:first.code,destination:last.code}:null
+}
+function sameLegs(a,b){return Array.isArray(a)&&a.length===b.length&&a.every((l,i)=>["unique_identity","origin","destination"].every(k=>l[k]===b[i][k]))}
+function setMap(route){
+ if(!trustedMap(route?.mapUrl))throw new Error("Missing or invalid map URL");
+ mapResult=route;mapImage=null;$("map-image").hidden=true;$("map-image").removeAttribute("src");
+ $("map-note").textContent=[route.routeBasis,typeof route.mileage==="number"?route.mileage.toFixed(1)+" miles":null,route.attribution, ...(route.routing_warnings||[])].filter(Boolean).join(" · ");
+}
+function renderJourney(result){
+ const route=result?.structuredContent,legs=result?._meta?.trainbrainJourney?.legs;
+ if(result?.isError||!Array.isArray(legs)||legs.length<1||legs.length>6||!Array.isArray(route?.legs)||route.legs.length!==legs.length)return false;
+ if(!legs.every((l,i)=>typeof l.unique_identity==="string"&&l.unique_identity===route.legs[i].uniqueIdentity&&route.legs[i].origin?.code&&route.legs[i].destination?.code))return false;
+ journey={legs,route};selectedLeg=legs[0];current=null;view=null;mapResult=null;mapImage=null;$("map-image").hidden=true;$("map-image").removeAttribute("src");
+ $("journey-panel").hidden=false;$("journey-title").textContent=route.origin+" → "+route.destination;
+ $("journey-note").textContent=legs.length+" service"+(legs.length===1?"":"s")+" · Connection minimums not verified.";
+ $("title").textContent="Journey overview";$("status").textContent="Select a service to load its latest progress";$("evaluated").textContent="";$("identity").textContent="";
+ $("leg-select").replaceChildren();legs.forEach((l,i)=>{const opt=element("option",route.legs[i].origin.name+" → "+route.legs[i].destination.name);opt.value=String(i);$("leg-select").append(opt)});
+ try{setMap(route)}catch(e){$("map-note").textContent="Map not available for this route."}
+ $("notice").textContent="Load a service for progress, platforms and formation, or generate a route snapshot.";mode="map";buttons();return true;
+}
+function renderFormation(){
+ $("formation-list").replaceChildren();
+ const groups=view?.allocations||[];
+ $("formation-note").textContent=view?.replay?"Historical allocation changes are not timestamped; formation hidden for replay.":groups.length?"RTT reported allocations from the retrieved service record; allocation may change en route. Coach order and seat layout are not inferred.":"No formation reported by RTT.";
+ for(const a of groups){const li=element("li");li.append(element("strong",[a.leadingClass?"Class "+a.leadingClass:null,a.vehicles!==null?a.vehicles+" vehicles":null].filter(Boolean).join(" · ")||"Allocation"));
+  for(const u of a.units||[])li.append(element("div",[u.identity||"Identity unavailable",u.stockType,u.vehicles!==null?u.vehicles+" vehicles":null].filter(Boolean).join(" · "),"muted"));
+  const names=view.stops.filter(s=>s.allocationIndex===a.index).map(s=>s.name);li.append(element("small",names.length?"Reported at: "+names.join(", "):"Stop association unavailable"));$("formation-list").append(li)
+ }
+}
+function timingLine(times){const t=times.arrival.actual||times.arrival.booked?times.arrival:times.departure;
+ return (t.actual?"Actual "+t.actual:t.booked?"Booked "+t.booked:"No timing available")}
+function render(result){
+ if(result?.isError||!result?.structuredContent){$("notice").textContent="Service update failed. Previous report retained if available.";return false}
+ const data=result.structuredContent;
+ if(typeof data.uniqueIdentity!=="string"||(selectedLeg&&selectedLeg.unique_identity!==data.uniqueIdentity)||(!journey&&input.unique_identity&&input.unique_identity!==data.uniqueIdentity)||(current&&current.uniqueIdentity!==data.uniqueIdentity)){$("notice").textContent="Service identity mismatch; update rejected.";return false}
+ const extra=result._meta?.trainbrainSchematic;
+ if(!journey){mapResult=null;mapImage=null;$("map-image").hidden=true;$("map-image").removeAttribute("src")}
+ current=data;view=extra?.uniqueIdentity===data.uniqueIdentity&&Array.isArray(extra.stops)&&extra.stops.length<=120&&extra.stops.length?extra:null;
+ $("operator").textContent=view?[view.operator,view.headcode].filter(Boolean).join(" · "):"TrainBrain";
+ $("title").textContent=view?view.stops[0].name+" → "+view.stops.at(-1).name:"Service schematic";
+ if(journey)$("journey-note").textContent="Selected leg: "+journey.route.legs[journey.legs.indexOf(selectedLeg)].origin.name+" → "+journey.route.legs[journey.legs.indexOf(selectedLeg)].destination.name+" · Progress shows the full service. Connection minimums not verified.";
+ const state=data.state, at=data.at?.name, from=data.from?.name,to=data.to?.name;
+ $("status").textContent=state==="completed"?"Completed at "+at:state==="at_station"?"Reported at "+at:state==="between_calls"?"Between "+from+" and "+to:"No actual movement reported";
+ const lateness=data.latenessMinutes;
+ $("evaluated").textContent="Evaluated "+new Date(data.evaluatedAt).toLocaleString("en-GB",{timeZone:"Europe/London",timeZoneName:"short"})+(typeof lateness==="number"?" · "+(lateness===0?"On time":Math.abs(lateness)+" min "+(lateness>0?"late":"early")):"");
+ $("identity").textContent=data.uniqueIdentity;
+ $("basis").textContent="RTT actual movement reports; not GPS. Schematic, not to scale."+(view?.replay?" Historical replay: platform values booked only from the retrieved record.":"");
+ $("notice").textContent=data.imageError?"PNG unavailable; interactive details remain available where supplied.":!view?(trustedPNG(data.imageUrl)?"Interactive details unavailable. Use original PNG.":"No schematic data available."):"Tap a station to show booked and actual arrival/departure times.";
+ const previousOpen=new Set([...$("stops").querySelectorAll("details[open]")].map(x=>x.dataset.index));
+ $("stops").replaceChildren();
+ if(view)for(const [position,s] of view.stops.entries()){
+  const li=element("li");const idx=s.callIndex;
+  const next=view.stops[position+1];
+  const arrival=next?.times.arrival,departure=next?.times.departure;
+  const observed=arrival?.actual?arrival:departure?.actual?departure:null;
+  if(observed&&typeof observed.delaySeconds==="number")li.classList.add(observed.delaySeconds>60?"late-segment":"passed");
+  if(idx===data.at?.callIndex||idx===data.from?.callIndex||idx===data.to?.callIndex)li.classList.add("active");
+  if(state==="between_calls"&&idx>=data.from.callIndex&&idx<data.to.callIndex)li.classList.add("segment");
+  const details=element("details");details.dataset.index=String(idx);details.open=previousOpen.has(String(idx));const summary=element("summary");
+  const left=element("span",s.name,"station");left.append(element("span",s.calling?timingLine(s.times):"Cancelled / not calling","meta"));
+  const right=element("span",undefined,"platform");right.append(element("strong",s.platform||"—"));if(s.bookedPlatform)right.append(element("span",s.bookedPlatform,"meta"));
+  summary.append(left,right);details.append(summary);const info=element("div",undefined,"call-details");
+  for(const kind of ["arrival","departure"]){const t=s.times[kind];const line=element("div",(kind==="arrival"?"Arrival":"Departure")+" · Booked "+(t.booked||"—")+" · Actual "+(t.actual||"—"));if(typeof t.delaySeconds==="number"){const delay=t.delaySeconds;line.append(element("span"," · "+(delay===0?"On time":Math.abs(delay)+"s "+(delay>0?"late":"early")),delay>60?"late":"on-time"))}info.append(line)}
+  details.append(info);li.append(details);$("stops").append(li)
+ }
+ if(trustedPNG(data.imageUrl)){$("png").src=data.imageUrl;$("png").alt=data.imageAlt||"Service progress schematic"}else $("png").removeAttribute("src");
+ if(!view)mode="image";else if(!trustedPNG(data.imageUrl))mode="interactive";
+ renderFormation();buttons();return true
+}
+$("stations").onclick=()=>{mode="interactive";buttons()};$("image").onclick=()=>{mode="image";buttons()};
+$("map-tab").onclick=()=>{mode="map";if(!mapResult)$("map-note").textContent="Generate a route map for the full reported service. Geometry is inferred from RTT schedule points, not GPS.";buttons()};
+$("formation-tab").onclick=()=>{mode="formation";renderFormation();buttons()};
+$("load-leg").onclick=async()=>{if(busy||!journey)return;const leg=journey.legs[Number($("leg-select").value)];if(!leg)return;busy=true;buttons();$("notice").textContent="Loading selected service…";
+ const old=current,oldLeg=selectedLeg;try{const result=await request("tools/call",{name:"getServiceSchematic",arguments:{unique_identity:leg.unique_identity}},210000);current=null;selectedLeg=leg;
+ if(!render(result)){current=old;selectedLeg=oldLeg}else{mode=view?"interactive":"image";buttons()}}
+ catch(e){current=old;selectedLeg=oldLeg;$("notice").textContent="Selected service unavailable; prior report retained."}finally{busy=false;buttons()}};
+$("load-map").onclick=async()=>{if(busy)return;const legs=journey?.legs||[serviceLeg()];if(legs.some(l=>!l))return;busy=true;buttons();$("map-note").textContent="Generating route map…";
+ try{if(!mapResult){const a=await request("tools/call",{name:"getJourneyRoute",arguments:{legs}},210000);if(a.isError||!sameLegs(a._meta?.trainbrainJourney?.legs,legs))throw new Error("Route mismatch");setMap(a.structuredContent)}
+ const a=await request("tools/call",{name:"getRailMapSnapshot",arguments:{map_id:mapResult.mapUrl.split("/").at(-1)}},210000);const snapshot=a.structuredContent;if(a.isError||snapshot?.mapUrl!==mapResult.mapUrl||snapshot?.mapImageUrl!==mapResult.mapUrl+".png")throw new Error("Snapshot mismatch");
+ mapImage=snapshot.mapImageUrl;$("map-image").src=mapImage;$("map-image").alt=snapshot.imageAlt||"Railway route";$("map-image").hidden=false;$("map-note").textContent=[mapResult.routeBasis,typeof mapResult.mileage==="number"?mapResult.mileage.toFixed(1)+" miles":null,mapResult.attribution,...(mapResult.routing_warnings||[])].filter(Boolean).join(" · ");
+ }catch(e){$("map-note").textContent="Map snapshot unavailable. Open the interactive map if available."}finally{busy=false;buttons()}};
+$("open-map").onclick=async()=>{if(trustedMap(mapResult?.mapUrl))try{await request("ui/open-link",{url:mapResult.mapUrl})}catch(e){$("map-note").textContent="Host could not open the map."}};
+$("map-image").onerror=()=>{$("map-note").textContent="Map snapshot unavailable or expired."};
+$("png").onerror=()=>{$("notice").textContent="PNG unavailable or expired. Refresh to generate a new copy."};
+$("refresh").onclick=async()=>{if(busy||!current)return;busy=true;buttons();$("notice").textContent="Refreshing exact service…";try{const args={unique_identity:current.uniqueIdentity};if(!journey&&typeof input.as_of==="string")args.as_of=input.as_of;render(await request("tools/call",{name:"getServiceSchematic",arguments:args},210000))}catch(e){$("notice").textContent="Refresh failed. Previous report retained."}finally{busy=false;buttons()}};
+$("expand").onclick=async()=>{try{const r=await request("ui/request-display-mode",{mode:displayMode==="fullscreen"?"inline":"fullscreen"});context({displayMode:r.mode})}catch(e){$("notice").textContent="Fullscreen is unavailable in this host."}};
+$("open").onclick=async()=>{if(trustedPNG(current?.imageUrl))try{await request("ui/open-link",{url:current.imageUrl})}catch(e){$("notice").textContent="Host could not open the PNG."}};
+window.addEventListener("message",event=>{
+ if(event.source!==window.parent||tornDown)return;const m=event.data;if(!m||m.jsonrpc!=="2.0")return;
+ if(m.id!==undefined&&!m.method&&pending.has(m.id)){const p=pending.get(m.id);pending.delete(m.id);clearTimeout(p.timer);m.error?p.reject(new Error("Host request failed")):p.resolve(m.result);return}
+ if(m.method==="ui/resource-teardown"){post({id:m.id,result:{}});tornDown=true;observer.disconnect();for(const p of pending.values()){clearTimeout(p.timer);p.reject(new Error("View closed"))}pending.clear();return}
+ if(m.method==="ping"&&m.id!==undefined){post({id:m.id,result:{}});return}
+ if(!ready)return;
+ if(m.method==="ui/notifications/tool-input")input=m.params?.arguments||{};
+ if(m.method==="ui/notifications/tool-result"&&!busy){if(Array.isArray(m.params?.structuredContent?.legs)){if(!renderJourney(m.params))$("notice").textContent="Invalid journey result."}else render(m.params);}
+ if(m.method==="ui/notifications/tool-cancelled")$("notice").textContent="Service request cancelled.";
+ if(m.method==="ui/notifications/host-context-changed")context(m.params)
+});
+const observer=new ResizeObserver(()=>{if(!ready)return;const width=document.documentElement.clientWidth,height=Math.ceil($("app").getBoundingClientRect().height);const key=width+":"+height;if(key!==lastSize){lastSize=key;notify("ui/notifications/size-changed",{width,height})}});observer.observe($("app"));
+request("ui/initialize",{protocolVersion:"2026-01-26",appInfo:{name:"TrainBrain journey",version:"2.0.0"},appCapabilities:{availableDisplayModes:["inline","fullscreen"]}}).then(r=>{hostCapabilities=r.hostCapabilities||{};if(r.protocolVersion!=="2026-01-26")throw new Error("Unsupported UI protocol");context(r.hostContext);ready=true;notify("ui/notifications/initialized");buttons()}).catch(()=>{$("status").textContent="Open this view in a compatible MCP Apps host."});
+</script></body></html>
