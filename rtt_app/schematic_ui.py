@@ -1,5 +1,8 @@
 """Bounded, presentation-only data for the optional MCP Apps schematic."""
 from pathlib import Path
+import re
+from collections import Counter
+from datetime import date
 from zoneinfo import ZoneInfo
 
 LEGACY_UI_URI = "ui://trainbrain/schematic-v1.html"
@@ -49,6 +52,22 @@ def schematic_data(service, progress, *, replay=False):
                             "leadingClass": label(allocation.get("leadingClass")),
                             "vehicles": allocation.get("passengerVehicles") if type(allocation.get("passengerVehicles")) is int else None,
                             "units": units})
+    # The public TIGER tool requires a UID and scheduled origin date. Extract
+    # only the documented exact dated identity format, never a headcode.
+    identity = progress["uniqueIdentity"]
+    matched = re.fullmatch(r"gb-nr:([A-Z][0-9]{5}):(\d{4}-\d{2}-\d{2})", identity)
+    tiger_lookup = None
+    if matched and not replay:
+        try:
+            date.fromisoformat(matched[2])
+            tiger_lookup = {"uid": matched[1], "departure_date": matched[2],
+                            "unique_identity": identity, "stations": []}
+        except ValueError:
+            pass
+    # Only unambiguous calling locations in the full RTT record are eligible.
+    all_codes = Counter(code for call in service.get("calls") or []
+                        for code in set((call.get("location") or {}).get("shortCodes") or [])
+                        if isinstance(code, str))
     stops = []
     for i, call in enumerate(service.get("calls") or []):
         temporal = call.get("temporalData") or {}
@@ -71,6 +90,15 @@ def schematic_data(service, progress, *, replay=False):
         codes = location.get("shortCodes") or []
         code = next((c for c in codes if isinstance(c, str) and len(c) == 3 and c.isalnum()), None)
         allocation_index = (call.get("locationMetadata") or {}).get("allocationIndex")
+        if tiger_lookup is not None and passenger_call(call) and code and all_codes[code] == 1:
+            from .tiger import resolve_tiger_tiploc
+            try:
+                tiploc = resolve_tiger_tiploc(code, service)
+            except ValueError:
+                pass
+            else:
+                tiger_lookup["stations"].append({"station": code, "tiploc": tiploc,
+                    "name": label(location.get("description"), code), "callIndex": i})
         stops.append({"callIndex": i, "code": code,
                       "allocationIndex": allocation_index if type(allocation_index) is int and not replay else None, "name": label((call.get("location") or {}).get("description"), "Unnamed stop"),
                       "calling": passenger_call(call), "platform": label(platform),
@@ -81,4 +109,5 @@ def schematic_data(service, progress, *, replay=False):
     return {"uniqueIdentity": progress["uniqueIdentity"], "replay": replay,
             "operator": label((metadata.get("operator") or {}).get("name"), "Rail service"),
             "headcode": label(metadata.get("trainReportingIdentity")),
-            "stops": stops, "allocations": [] if replay else allocations}
+            "stops": stops, "allocations": [] if replay else allocations,
+            "tigerLookup": tiger_lookup if tiger_lookup and tiger_lookup["stations"] else None}
