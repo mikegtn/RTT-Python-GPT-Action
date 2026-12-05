@@ -24,9 +24,22 @@ serializes operations with a lock. A rerun for the active release verifies it
 without reinstalling; an existing inactive release still requires inspection.
 Workflow concurrency also prevents overlapping runs.
 
-The workflow currently triggers when its own file changes on that branch.
-It deploys the triggering commit's full SHA. Dispatcher changes require an
-explicit administrative installation; they are not installed by the workflow.
+Deployment is manual. A matching workflow must be registered on the default
+branch (master) for GitHub to offer workflow_dispatch. Merge the publication
+maintenance PR first to remove its old push trigger, then merge the companion
+master registration PR. Neither merge should deploy. Before the first dispatch,
+configure the trainbrain-production GitHub Environment with required reviewers
+where supported; the repository cannot assert that protection is configured.
+If protection is unavailable, the explicit operator approval and SHA checks
+remain mandatory. Do not dispatch from master.
+
+After approval, select the plugin-submission-draft branch in Actions, provide
+the exact 40-character approved publication SHA and select confirm_deploy.
+The workflow compares it to the dispatch SHA and live publication head before
+SSH; the existing server dispatcher independently rechecks the publication head.
+Do not use a comment-only change to trigger releases. A branch advance requires
+fresh approval and a new dispatch. Dispatcher changes require an explicit
+administrative installation; they are not installed by the workflow.
 
 When rotating the key, add the new restricted public key, replace the GitHub
 secret, verify a successful run, then remove only the retired deployment key.
@@ -51,6 +64,10 @@ specific interchanges and leg counts are not promised by live timetables.
 - `--service-progress` checks the actual returned service identity and state.
   Add `--progress-image` to exercise native/public PNG equivalence for that
   service. This creates a temporary public artifact and is not read-only.
+  The verifier first executes a fixed offline platform fixture with independent
+  expected values for actual, forecast, booked, cancellation and replay, checks
+  the rendered labels, UI stop metadata and accessible summary, and then
+  verifies live PNG decoding, dimensions and anonymous byte equivalence.
 
 Deterministic assertions for all four historical progress states, exact timing
 and lateness remain in the isolated test suite (including the September service
@@ -60,6 +77,12 @@ that a real train must be at a particular station at a predetermined time.
 
 The progress verification step runs even if the full verifier fails, provided
 the pinned deployment succeeded; health is checked independently unless the
-workflow was cancelled. Failures are still failures. A change to the deployment
-workflow on the publication branch triggers deployment; do not merge a verifier
-review branch until a deployment has been approved.
+workflow was cancelled. Failures are still failures. The manual release workflow
+never deploys on a merge; dispatch only after explicit approval of the exact SHA.
+
+Platform snapshot references are in tests/fixtures/platforms. The fixed fixture
+checks rendered labels in both modes; the PNG crop comparison tolerates minor
+font rasterization differences on Linux with DejaVu Sans. The accessible image
+description includes up to 12 passenger stops (and an omitted-stop count);
+the interactive presentation metadata retains every stop without changing the
+public tool schemas.

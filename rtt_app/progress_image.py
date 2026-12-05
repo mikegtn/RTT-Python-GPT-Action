@@ -42,7 +42,8 @@ def platform_label(call, cutoff, *, replay=False):
     """
     if not passenger_call(call):
         return '—', None
-    platform = (call.get('locationMetadata') or {}).get('platform') or {}
+    metadata = call.get('locationMetadata')
+    platform = metadata.get('platform') if isinstance(metadata, dict) else None
     if not isinstance(platform, dict):
         return '—', None
 
@@ -59,6 +60,35 @@ def platform_label(call, cutoff, *, replay=False):
         if forecast:
             return f'{forecast} · Forecast', f'Booked {booked}' if booked and booked != forecast else None
     return (f'{booked} · Booked', None) if booked else ('—', None)
+
+
+def platform_summary(service, progress):
+    """Accessible, bounded synopsis; the interactive UI contains every stop."""
+    cutoff = timestamp(progress['evaluatedAt'], require_offset=True)
+    replay = timestamp(progress['retrievedAt'], require_offset=True) != cutoff
+    rows = []
+    for call in service.get('calls') or []:
+        temporal = call.get('temporalData') or {}
+        if not any(temporal.get(key) in PASSENGER_TYPES
+                   for key in ('scheduledCallType', 'realtimeCallType')):
+            continue
+        name = ' '.join(str((call.get('location') or {}).get('description') or 'Unnamed stop').split())[:100]
+        platform, booked = platform_label(call, cutoff, replay=replay)
+        if not passenger_call(call):
+            value = 'not calling'
+        elif platform == '—':
+            value = 'unavailable'
+        else:
+            value = platform.replace(' · ', ' ')[:80]
+            if booked:
+                value += ' (' + booked[:80] + ')'
+        rows.append(f'{name}: {value}')
+    basis = ('currently retrieved booked values only in historical replay' if replay
+             else 'actual with movement report, forecast or booked')
+    summary = '; '.join(rows[:12])
+    if len(rows) > 12:
+        summary += f'; {len(rows)-12} more stops in the schematic'
+    return f'Platforms ({basis}): {summary}.' if rows else f'Platforms ({basis}): unavailable.'
 
 
 def render(service, progress):
@@ -268,7 +298,7 @@ class ProgressImages:
         url = self.base_url + '/mcp/progress/' + image_id + '.png'
         return {'schematicId': image_id, 'imageUrl': url, 'imageMimeType': 'image/png',
                 'imageWidth': size[0], 'imageHeight': size[1],
-                'imageAlt': alt + '. RTT actual movement reports; not GPS. Schematic, not to scale.',
+                'imageAlt': alt + '. RTT actual movement reports; not GPS. Schematic, not to scale. ' + platform_summary(service, progress),
                 'imageMarkdown': f'![Service progress schematic]({url})',
                 'imageLinkMarkdown': f'[Open schematic]({url})',
                 'imageRetention': 'Public link; retained for up to seven days, subject to a 512-image storage limit.'}

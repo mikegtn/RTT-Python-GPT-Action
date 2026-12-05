@@ -40,6 +40,17 @@ class PlatformTests(unittest.TestCase):
         self.call.pop('locationMetadata')
         self.assertEqual(platform_label(self.call, self.cutoff), ('—', None))
 
+    def test_individual_cancellation_flags_and_malformed_metadata(self):
+        for event in ('arrival', 'departure'):
+            with self.subTest(event=event):
+                self.call = fixture()['calls'][0]
+                self.call['temporalData'][event]['isCancelled'] = True
+                self.assertEqual(self.label({'actual': '2', 'forecast': '3', 'planned': '4'}), ('—', None))
+                self.assertEqual(self.label({'planned': '4'}, replay=True), ('—', None))
+        self.call = fixture()['calls'][0]
+        self.call['locationMetadata'] = 'malformed'
+        self.assertEqual(platform_label(self.call, self.cutoff), ('—', None))
+
     def test_no_actual_platform_without_observed_movement(self):
         self.cutoff = timestamp('2026-09-19T20:00:00+01:00')
         self.assertEqual(self.label({'actual': '2', 'forecast': '3', 'planned': '4'}),

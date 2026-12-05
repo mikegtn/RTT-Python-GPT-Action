@@ -12,6 +12,7 @@ on:
       - "plugins/realtime-trains/**"
       - "pyproject.toml"
       - ".github/workflows/plugin-preflight.yml"
+      - ".github/workflows/deploy-mcp-noauth.yml"
   workflow_dispatch:
 
 permissions:
@@ -31,5 +32,7 @@ jobs:
         run: python -m pip install ".[mcp,snapshots]"
       - name: Compile Python sources
         run: python -m compileall -q rtt_app tests deploy
+      - name: Verify reference font for platform snapshots
+        run: test -f /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
       - name: Run unit tests
         run: python -m unittest discover -q
