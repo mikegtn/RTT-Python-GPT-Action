@@ -1,13 +1,18 @@
 name: Deploy public MCP no-auth
 
-# Release unified TrainBrain journey UI and compatible UI descriptors.
-
+# Explicit approval and exact publication SHA are required; merging never deploys.
 on:
-  push:
-    branches:
-      - plugin-submission-draft
-    paths:
-      - ".github/workflows/deploy-mcp-noauth.yml"
+  workflow_dispatch:
+    inputs:
+      approved_sha:
+        description: Full approved publication branch commit SHA
+        required: true
+        type: string
+      confirm_deploy:
+        description: I approve deployment to the public production MCP service
+        required: true
+        default: false
+        type: boolean
 
 concurrency:
   group: trainbrain-production-deploy
@@ -18,16 +23,28 @@ permissions:
 
 jobs:
   deploy:
+    if: ${{ github.ref == 'refs/heads/plugin-submission-draft' && inputs.confirm_deploy }}
     runs-on: ubuntu-latest
+    environment: trainbrain-production
     timeout-minutes: 15
     env:
-      TARGET_SHA: ${{ github.sha }}
+      TARGET_SHA: ${{ inputs.approved_sha }}
+      DISPATCH_SHA: ${{ github.sha }}
       VPS_HOST: ${{ secrets.VPS_HOST }}
       VPS_USER: ${{ secrets.VPS_USER }}
       VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
       VPS_PORT: ${{ secrets.VPS_PORT }}
       VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
     steps:
+      - name: Verify approved publication SHA
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$TARGET_SHA" == "$DISPATCH_SHA" ]] || { echo 'Approved SHA differs from dispatch SHA.' >&2; exit 1; }
+          expected=$(git ls-remote https://github.com/mikegtn/RTT-Python-GPT-Action.git refs/heads/plugin-submission-draft | cut -f1)
+          [[ "$TARGET_SHA" == "$expected" ]] || { echo 'Publication branch moved; obtain new approval.' >&2; exit 1; }
+
       - name: Check deployment secrets
         shell: bash
         run: |

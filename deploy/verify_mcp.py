@@ -50,6 +50,11 @@ async def verify(args):
     from mcp import ClientSession
     from mcp.client.streamable_http import streamable_http_client
 
+    if args.progress_image:
+        from rtt_app.platform_verification import verify_platform_fixture
+        images = verify_platform_fixture()
+        print(json.dumps({"platformFixture": "PASS", "modes": list(images)}), flush=True)
+
     url = "https://rail.mikegtn.net/mcp"
     async with httpx.AsyncClient(timeout=200, follow_redirects=False, trust_env=False) as http:
         async with streamable_http_client(url, http_client=http) as (read, write, _):
@@ -122,6 +127,12 @@ async def verify(args):
                         assert len(native) == 1 and native[0].mimeType == 'image/png'
                         png = base64.b64decode(native[0].data, validate=True)
                         assert png.startswith(b'\x89PNG\r\n\x1a\n')
+                        from io import BytesIO
+                        from PIL import Image
+                        with Image.open(BytesIO(png)) as image:
+                            assert image.size == (value['imageWidth'], value['imageHeight'])
+                            image.verify()
+                        assert 'Platforms (' in value['imageAlt']
                         async with httpx.AsyncClient(timeout=30, trust_env=False) as public:
                             fetched = await public.get(value['imageUrl'])
                         assert fetched.status_code == 200 and fetched.headers['content-type'].startswith('image/png')

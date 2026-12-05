@@ -89,7 +89,8 @@ def schematic_data(service, progress, *, replay=False):
         location = call.get("location") or {}
         codes = location.get("shortCodes") or []
         code = next((c for c in codes if isinstance(c, str) and len(c) == 3 and c.isalnum()), None)
-        allocation_index = (call.get("locationMetadata") or {}).get("allocationIndex")
+        location_metadata = call.get("locationMetadata")
+        allocation_index = location_metadata.get("allocationIndex") if isinstance(location_metadata, dict) else None
         if tiger_lookup is not None and passenger_call(call) and code and all_codes[code] == 1:
             from .tiger import resolve_tiger_tiploc
             try:
