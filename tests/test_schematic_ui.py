@@ -104,9 +104,14 @@ class SchematicResourceTests(unittest.TestCase):
                                            "clientInfo": {"name": "test", "version": "1"}})
                 self.assertIn("resources", init["result"]["capabilities"])
                 tools = rpc("tools/list")["result"]["tools"]
-                self.assertEqual(len(tools), 14)
+                self.assertEqual(len(tools), 15)
                 linked = [t for t in tools if t.get("_meta", {}).get("ui")]
-                self.assertEqual({t["name"] for t in linked}, {"getJourneyRoute", "getServiceSchematic"})
+                self.assertEqual({t["name"] for t in linked}, {"getJourneyRoute", "getServiceSchematic", "showJourneyCard"})
+                card_tool = next(t for t in linked if t["name"] == "showJourneyCard")
+                self.assertEqual(card_tool["_meta"]["ui"]["resourceUri"], UI_URI)
+                self.assertEqual(card_tool["_meta"]["openai/outputTemplate"], UI_URI)
+                self.assertTrue(card_tool["annotations"]["readOnlyHint"])
+                self.assertIn("showJourneyCard", init["result"]["instructions"])
                 linked = [next(t for t in linked if t["name"] == "getServiceSchematic")]
                 self.assertEqual(linked[0]["_meta"]["ui"]["resourceUri"], UI_URI)
                 self.assertEqual(linked[0]["_meta"]["openai/outputTemplate"], UI_URI)
@@ -137,6 +142,14 @@ class SchematicResourceTests(unittest.TestCase):
                     native = next(c for c in result["content"] if c["type"] == "image")
                     self.assertEqual(client.get("/mcp/progress/" + structured["schematicId"] + ".png").content,
                                      base64.b64decode(native["data"]))
+                card = rpc("tools/call", {"name": "showJourneyCard", "arguments": args})["result"]
+                self.assertFalse(card["isError"])
+                validate(card["structuredContent"], card_tool["outputSchema"])
+                self.assertEqual(card["_meta"]["trainbrainSchematic"], result["_meta"]["trainbrainSchematic"])
+                self.assertTrue(card["_meta"]["trainbrainNativeOnly"])
+                self.assertNotIn("imageUrl", card["structuredContent"])
+                self.assertNotIn("imageError", card["structuredContent"])
+                self.assertFalse(any(c["type"] == "image" for c in card["content"]))
                 progress = rpc("tools/call", {"name": "getServiceProgress", "arguments": args})["result"]
                 self.assertNotIn("trainbrainSchematic", progress.get("_meta", {}))
 

@@ -149,3 +149,12 @@ test("TIGER lookup suppressed in historical replay",async()=>{
  try{h.get("formation-tab").click();assert.equal(h.get("coach-panel").hidden,true);h.get("load-coaches").click();await turn();assert.equal(h.messages.filter(m=>m.method==="tools/call").length,0)}
  finally{h.dom.window.close()}
 });
+
+ test("native-first card refresh preserves identity and replay without generating PNG",async()=>{
+ const native=JSON.parse(JSON.stringify(response));delete native.structuredContent.imageUrl;native._meta.trainbrainNativeOnly=true;
+ const h=await setup({result:native});
+ try{
+  assert.equal(h.get("stops").hidden,false);assert.equal(h.get("image").disabled,true);
+  h.get("refresh").click();await turn();assert.deepEqual(h.messages.find(m=>m.method==="tools/call").params,{name:"showJourneyCard",arguments:{unique_identity:id,as_of:"2026-09-19T20:35:00+01:00"}});
+ }finally{h.dom.window.close()}
+});

@@ -352,6 +352,7 @@ SERVICE_PROGRESS_RESULT = object_schema({
 RESULT_SCHEMAS = {
     "getServiceProgress": SERVICE_PROGRESS_RESULT,
     "getServiceSchematic": SERVICE_PROGRESS_RESULT,
+    "showJourneyCard": SERVICE_PROGRESS_RESULT,
     "getNextDepartures": object_schema(
         {
             "station": STRING,
@@ -473,6 +474,16 @@ def tool_catalog():
     catalog["getServiceSchematic"] = schematic
     for name in ("getServiceProgress", "getServiceSchematic"):
         catalog[name]["description"] += " When an image is returned, always include imageLinkMarkdown as a clickable link alongside the inline image; clients may not render the image."
+    card = deepcopy(schematic)
+    card.update(name="showJourneyCard", title="Show native interactive TrainBrain journey card",
+                description="Preferred tool for a native journey card, interactive train card, journey panel, unified journey interface or service schematic for one exact dated service. Opens the native MCP Apps component with progress, platforms, formation and on-demand route map. Does not create a PNG. Preserve the exact unique_identity; optional as_of replays actual movement reports. Prefer this to a PNG unless the card is unavailable or the user explicitly requests a static image. Never substitute a PNG against an explicit no-PNG request. Host rendering is not guaranteed.",
+                annotations={"readOnlyHint": True, "destructiveHint": False,
+                             "idempotentHint": True, "openWorldHint": True})
+    catalog["showJourneyCard"] = card
+    catalog["getJourneyRoute"]["description"] += " Also opens the native interactive journey card for selected itinerary legs. Use showJourneyCard for a single exact service when no specific travelled section is required; use getJourneyRoute for a selected section or multi-leg itinerary. Do not request a PNG unless explicitly asked or the native card is unavailable and fallback is permitted."
+    catalog["getServiceSchematic"]["description"] += " Also attaches the native journey card; prefer showJourneyCard unless a static PNG was explicitly requested or the native card is unavailable and fallback is permitted."
+    for name in ("getServiceDetails", "getServiceProgress", "findJourneys"):
+        catalog[name]["description"] += " Data-only tool; for the native interactive journey card use showJourneyCard (one exact service) or getJourneyRoute (selected itinerary legs)."
     return catalog
 
 
@@ -574,16 +585,18 @@ class RailWorkflows:
                               "calls": service.get("calls", []), "origin": service.get("origin"),
                               "destination": service.get("destination"), "reasons": service.get("reasons"),
                               "routeBasis": "Ordered RTT service-detail timing points; no geometry or mileage inferred"}
-                elif name in {"getServiceProgress", "getServiceSchematic"}:
+                elif name in {"getServiceProgress", "getServiceSchematic", "showJourneyCard"}:
                     from .service_progress import service_progress
                     result = service_progress(service, identity, arguments.get("as_of"))
-                    if name == "getServiceSchematic":
+                    if name in {"getServiceSchematic", "showJourneyCard"}:
                         from .schematic_ui import schematic_data
                         try:
                             ui_data = schematic_data(service, result, replay=arguments.get("as_of") is not None)
                         except (ValueError, TypeError, KeyError, AttributeError):
                             # Optional UI must not break the existing result or PNG.
                             ui_data = None
+                        if name == "showJourneyCard" and not ui_data:
+                            raise ValueError("Native journey card data unavailable for this service")
                     if name == "getServiceSchematic" or arguments.get("include_image"):
                         if self.progress_images is None:
                             result["imageError"] = "Service schematic images are not configured on this server"

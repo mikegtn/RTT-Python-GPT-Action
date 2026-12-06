@@ -1,6 +1,6 @@
 ---
 name: realtime-trains
-description: Find and inspect UK rail services, dated passenger journeys, train reports and route maps using Realtime Trains evidence.
+description: Find and inspect UK rail services, dated passenger journeys, train reports, native interactive journey cards and route maps using Realtime Trains evidence.
 ---
 
 # TrainBrain instructions
@@ -131,6 +131,26 @@ cannot display images, retain textual position labels rather than inventing
 directional emoji. Preserve all date/reconciliation warnings alongside icons.
 
 
+## Native journey cards (MCP Apps): preferred presentation
+
+For a journey card, interactive train card, journey panel, unified journey
+interface, or service schematic, prefer the native interactive card over a PNG.
+Invoke `showJourneyCard` with the exact dated `unique_identity` for a single
+service. It returns the native component without generating a PNG. If a specific
+travelled section or multiple selected legs are requested, invoke `getJourneyRoute`
+with the exact ordered legs and `include_snapshot=false`. If an identity is not
+known, discover it with `searchStationServices` or `findJourneys` first. Data-only
+calls such as `getServiceDetails` are not substitutes for the final UI-linked call.
+
+If the native card is unavailable (tool missing, UI error, unsupported host, or
+user reports it is not displayed), use `getServiceSchematic` as a labelled PNG
+fallback for the same exact service, unless the user explicitly prohibits images.
+Do not assume lack of rendering merely because the tool returns structured data;
+a successful response does not prove visual mounting either. Never claim the
+card is visible without evidence. Never recreate native tabs in chat. If the
+user explicitly requests a static schematic or PNG, use `getServiceSchematic`
+directly. Preserve explicit replay cutoffs; omit `as_of` for live requests.
+
 ## MCP workflows
 
 Use findJourneys for dated journey options. Supply up to three plausible interchange station codes when connections are relevant. They are candidate stations explored in any order, not mandatory vias. The search supports up to three changes (max_changes defaults to 3), with bounded request and frontier limits. For Aberdeen-Plymouth, consider EDB and BHM as well as NCL. Inspect every returned connection and live-time warning. Report its candidate and coverage limits. The connection buffer is an assumption, not a verified station minimum. The MCP getJourneyRoute tool takes a native legs array rather than an encoded JSON string.
@@ -148,9 +168,9 @@ State the evaluation time and report timestamp. Missing reports do not prove a
 train has not moved; these states are report-based, not GPS. Surface errors when
 evidence cannot support a state. Never fill gaps with forecasts or booked times.
 
-When asked to show service progress as an image or schematic, call
+When explicitly asked for a PNG or static schematic, or when the preferred native card is unavailable and fallback is permitted, call
 getServiceSchematic with the exact unique_identity; retain
-as_of for a historical view. Present the native PNG if available and keep the
+as_of for a historical view. Present the fallback or requested PNG if available and keep the
 returned imageUrl as a View schematic link. Otherwise use imageMarkdown followed
 by imageLinkMarkdown. The marker shows a reported station or segment, never a
 measured distance along that segment. The image is a static evaluation, not a

@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 
 LEGACY_UI_URI = "ui://trainbrain/schematic-v1.html"
 UI_URI = "ui://trainbrain/journey-v2.html"
-UI_TOOLS = {"getServiceSchematic", "getJourneyRoute"}
+UI_TOOLS = {"getServiceSchematic", "getJourneyRoute", "showJourneyCard"}
 UI_MIME = "text/html;profile=mcp-app"
 UI_META = {"ui": {"prefersBorder": True, "domain": "https://rail.mikegtn.net",
                   "csp": {"connectDomains": [], "resourceDomains": ["https://rail.mikegtn.net"]}},
