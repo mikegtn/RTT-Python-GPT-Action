@@ -122,6 +122,7 @@ class SchematicResourceTests(unittest.TestCase):
                 self.assertEqual(content["mimeType"], UI_MIME)
                 self.assertIn("ui/initialize", content["text"])
                 self.assertIn("Route map", content["text"])
+                self.assertIn("View this information as a static image", content["text"])
                 self.assertEqual(content["_meta"]["ui"]["domain"], "https://rail.mikegtn.net")
                 self.assertEqual(content["_meta"]["openai/ui"]["availableDisplayModes"], ["inline", "fullscreen"])
                 self.assertIn("result", rpc("resources/read", {"uri": LEGACY_UI_URI}))
@@ -130,11 +131,23 @@ class SchematicResourceTests(unittest.TestCase):
                 self.assertIn("error", rpc("resources/read", {"uri": "file:///etc/passwd"}))
                 self.assertEqual(calls, [])
                 args = {"unique_identity": "opaque", "as_of": "2026-09-19T20:35:00+01:00"}
+                card = rpc("tools/call", {"name": "showJourneyCard", "arguments": args})["result"]
+                self.assertFalse(card["isError"])
+                validate(card["structuredContent"], card_tool["outputSchema"])
+                self.assertTrue(card["_meta"]["trainbrainNativeOnly"])
+                self.assertNotIn("imageUrl", card["structuredContent"])
+                self.assertNotIn("imageError", card["structuredContent"])
+                self.assertFalse(any(c["type"] == "image" for c in card["content"]))
+                self.assertEqual(list(store.directory.iterdir()), [])
+
                 result = rpc("tools/call", {"name": "getServiceSchematic", "arguments": args})["result"]
                 self.assertFalse(result["isError"])
-                self.assertEqual(calls, [("/v1/service", {"unique_identity": "opaque"})])
+                self.assertEqual(calls, [("/v1/service", {"unique_identity": "opaque"})] * 2)
                 structured = result["structuredContent"]
                 validate(structured, linked[0]["outputSchema"])
+                self.assertEqual(structured["uniqueIdentity"], card["structuredContent"]["uniqueIdentity"])
+                self.assertEqual(structured["evaluatedAt"], card["structuredContent"]["evaluatedAt"])
+                self.assertEqual(result["_meta"]["trainbrainSchematic"], card["_meta"]["trainbrainSchematic"])
                 self.assertNotIn("trainbrainSchematic", structured)
                 self.assertNotIn("server-only", str(result))
                 self.assertEqual(result["_meta"]["trainbrainSchematic"]["stops"][0]["platform"], "4 · Booked")
@@ -142,14 +155,6 @@ class SchematicResourceTests(unittest.TestCase):
                     native = next(c for c in result["content"] if c["type"] == "image")
                     self.assertEqual(client.get("/mcp/progress/" + structured["schematicId"] + ".png").content,
                                      base64.b64decode(native["data"]))
-                card = rpc("tools/call", {"name": "showJourneyCard", "arguments": args})["result"]
-                self.assertFalse(card["isError"])
-                validate(card["structuredContent"], card_tool["outputSchema"])
-                self.assertEqual(card["_meta"]["trainbrainSchematic"], result["_meta"]["trainbrainSchematic"])
-                self.assertTrue(card["_meta"]["trainbrainNativeOnly"])
-                self.assertNotIn("imageUrl", card["structuredContent"])
-                self.assertNotIn("imageError", card["structuredContent"])
-                self.assertFalse(any(c["type"] == "image" for c in card["content"]))
                 progress = rpc("tools/call", {"name": "getServiceProgress", "arguments": args})["result"]
                 self.assertNotIn("trainbrainSchematic", progress.get("_meta", {}))
 

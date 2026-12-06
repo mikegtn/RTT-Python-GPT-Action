@@ -18,13 +18,15 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:2px solid var
 li.passed:before{background:var(--accent)}li.late-segment:before{background:var(--late)}li.segment:before{background:var(--accent);width:5px;box-shadow:0 0 6px var(--accent)}
 li:after{content:"";position:absolute;top:15px;left:3px;width:10px;height:10px;border:2px solid var(--muted);background:var(--panel);border-radius:50%}
 li.active:after{background:var(--accent);border-color:var(--accent);box-shadow:0 0 5px var(--accent)}
-details{border-bottom:1px solid var(--line);padding:6px 4px}li.active details{background:var(--active);border-radius:8px}
-summary{cursor:pointer;list-style:none;display:grid;grid-template-columns:minmax(0,1fr) minmax(76px,auto);gap:6px;align-items:center;padding:4px}
-summary::-webkit-details-marker{display:none}.station{font-weight:600;overflow-wrap:anywhere}.platform{text-align:right;font-size:12px;overflow-wrap:anywhere;max-width:130px}.platform strong{font-size:14px}
+#stops details{border-bottom:1px solid var(--line);padding:6px 4px}li.active details{background:var(--active);border-radius:8px}
+summary{cursor:pointer}#stops summary{list-style:none;display:grid;grid-template-columns:minmax(0,1fr) minmax(76px,auto);gap:6px;align-items:center;padding:4px}
+#stops summary::-webkit-details-marker{display:none}.station{font-weight:600;overflow-wrap:anywhere}.platform{text-align:right;font-size:12px;overflow-wrap:anywhere;max-width:130px}.platform strong{font-size:14px}
 .meta{display:block;font-size:12px;color:var(--muted);font-weight:400}.late{color:var(--late)}.on-time{color:var(--accent)}
 .call-details{padding:4px 8px 8px;color:var(--muted)}.call-details div{margin:3px 0}#png{width:100%;height:auto;display:block;border-radius:8px}#png[hidden],[hidden]{display:none!important}
 a{color:var(--accent)}footer{font-size:12px;margin-top:12px;overflow-wrap:anywhere}
+#static-status{display:block}#static-link{display:inline-block;padding:4px 0}#static-link[aria-disabled=true]{opacity:.6;cursor:wait}
 #map-image{width:100%;height:auto;border-radius:8px}#journey-panel,#map-panel,#formation-panel{padding:10px;border:1px solid var(--line);border-radius:10px;margin:8px 0}
+#map-notes{color:var(--muted);overflow-wrap:anywhere}#map-notes summary{padding:6px 4px;font-weight:600}#map-warnings{padding:0 4px}
 #leg-select{max-width:100%;font:inherit;background:var(--panel);color:var(--ink);padding:7px;border:1px solid var(--line);border-radius:8px}
 #formation-list{padding:0;list-style:none}#formation-list li{padding:7px 0;border-bottom:1px solid var(--line)}#formation-list li:before,#formation-list li:after{display:none}
 #coach-list{display:flex;flex-wrap:wrap;gap:7px;list-style:none;padding:0}
@@ -39,22 +41,23 @@ a{color:var(--accent)}footer{font-size:12px;margin-top:12px;overflow-wrap:anywhe
 <header><small id="operator">TrainBrain</small><h1 id="title">Service schematic</h1><p id="status" role="status">Connecting…</p><small id="evaluated"></small></header>
 <section id="journey-panel" hidden><strong id="journey-title">Journey</strong><p id="journey-note" class="muted"></p><label for="leg-select">Selected service </label><select id="leg-select"></select><button id="load-leg">Load service</button></section>
 <div class="actions">
-<button id="stations" aria-pressed="true" disabled>Interactive</button><button id="image" aria-pressed="false" disabled>Original PNG</button>
-<button id="map-tab" disabled>Route map</button><button id="formation-tab" disabled>Formation</button><button id="refresh" disabled>Refresh</button><button id="expand" hidden>Fullscreen</button><button id="open" hidden>Open PNG</button>
+<button id="map-tab" aria-pressed="false" aria-controls="map-panel" disabled>Route map</button><button id="formation-tab" aria-pressed="false" aria-controls="formation-panel" disabled>Formation</button><button id="refresh" disabled>Refresh</button><button id="expand" hidden>Fullscreen</button>
 </div>
 <p id="notice" role="status"></p>
 <ol id="stops" aria-label="Passenger stops in service order"></ol>
-<img id="png" alt="Service progress schematic" hidden>
-<section id="map-panel" hidden><p id="map-note" role="status"></p><img id="map-image" alt="Rail route map snapshot" hidden><div class="actions"><button id="load-map">Generate map</button><button id="open-map" hidden>Open interactive map</button></div></section>
+<section id="map-panel" hidden><p id="map-note" role="status"></p><img id="map-image" alt="Rail route map snapshot" hidden><div class="actions"><button id="load-map">Generate map</button><button id="open-map" hidden>Open interactive map</button></div>
+<details id="map-notes" hidden><summary>Notes</summary><div id="map-warnings"></div></details></section>
 <section id="formation-panel" hidden><strong>Reported formation</strong><p id="formation-note" class="muted"></p><ul id="formation-list"></ul>
 <div id="coach-panel" hidden><strong>TIGER coach details</strong><div class="actions"><label for="coach-station">Station</label><select id="coach-station"></select><button id="load-coaches">Load coach letters &amp; classes</button></div><p id="coach-note" class="muted" role="status"></p><ul id="coach-list" aria-label="Reported coaches"></ul></div></section>
-<footer><span id="basis">RTT actual movement reports; not GPS. Schematic, not to scale.</span><br><span id="identity"></span></footer>
+<img id="png" alt="Service progress schematic" hidden>
+<footer><span id="basis">RTT actual movement reports; not GPS. Schematic, not to scale.</span><br><span id="identity"></span>
+<span id="static-status" class="muted" role="status"></span><a id="static-link" href="#png" hidden>View this information as a static image</a></footer>
 </main>
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
-const pending=new Map(); let seq=0, ready=false, tornDown=false, input={}, current=null, view=null, mode="interactive", busy=false, displayMode="inline", hostCapabilities={}, lastSize="";
-let journey=null,selectedLeg=null,mapResult=null,mapImage=null;
+const pending=new Map(); let seq=0, ready=false, tornDown=false, input={}, current=null, view=null, mode="progress", busy=false, displayMode="inline", hostCapabilities={}, lastSize="";
+let journey=null,selectedLeg=null,mapResult=null;
 const trustedMap=value=>typeof value==="string"&&/^https:\/\/rail\.mikegtn\.net\/mcp\/assets\/maps\/[a-f0-9]{24}$/.test(value);
 const trustedPNG=value=>typeof value==="string"&&/^https:\/\/rail\.mikegtn\.net\/mcp\/progress\/[a-f0-9]{32}\.png$/.test(value);
 function post(message){if(!tornDown&&window.parent!==window)window.parent.postMessage({jsonrpc:"2.0",...message},"*")}
@@ -64,15 +67,19 @@ function element(tag,value,cls){const e=document.createElement(tag);if(value!==u
 function context(ctx={}){if(ctx.theme==="light"||ctx.theme==="dark")document.documentElement.dataset.theme=ctx.theme;if(ctx.displayMode)displayMode=ctx.displayMode;
  if(Array.isArray(ctx.availableDisplayModes))$("expand").hidden=!ctx.availableDisplayModes.includes("fullscreen");
  $("expand").textContent=displayMode==="fullscreen"?"Return inline":"Fullscreen"}
-function buttons(){const has=!!current,png=has&&trustedPNG(current.imageUrl),canCall=ready&&!!hostCapabilities.serverTools&&!busy;
- $("refresh").disabled=!canCall||!has;$("stations").disabled=!view;$("image").disabled=!png;$("open").hidden=!png||!hostCapabilities.openLinks;
+function buttons(){const canRequest=ready&&!!hostCapabilities.serverTools,canCall=canRequest&&!busy,png=trustedPNG(current?.imageUrl);
+ $("refresh").disabled=!canCall||!current;
+ $("static-link").hidden=!current||(!png&&!canRequest);
+ $("static-link").href=png?current.imageUrl:"#png";
+ $("static-link").setAttribute("aria-disabled",String(busy));
  $("map-tab").disabled=!journey&&!serviceLeg();$("formation-tab").disabled=!view;
  $("load-coaches").disabled=!canCall||!view?.tigerLookup?.stations?.length;$("coach-station").disabled=busy;
  $("load-leg").disabled=!canCall||!journey;$("leg-select").disabled=busy;
  $("load-map").disabled=!canCall||(!journey&&!serviceLeg());$("load-map").textContent=mapResult?"Generate snapshot":"Generate map";
  $("open-map").hidden=!trustedMap(mapResult?.mapUrl)||!hostCapabilities.openLinks;
- for(const [id,tab] of [["stations","interactive"],["image","image"],["map-tab","map"],["formation-tab","formation"]])$(id).setAttribute("aria-pressed",String(mode===tab));
- $("stops").hidden=mode!=="interactive"||!view;$("png").hidden=mode!=="image"||!png;$("map-panel").hidden=mode!=="map";$("formation-panel").hidden=mode!=="formation";
+ for(const [id,tab] of [["map-tab","map"],["formation-tab","formation"]])$(id).setAttribute("aria-pressed",String(mode===tab));
+ $("stops").hidden=mode!=="progress"||!view;$("map-panel").hidden=mode!=="map";$("formation-panel").hidden=mode!=="formation";
+ $("png").hidden=mode!=="progress"||!$("png").hasAttribute("src");
 }
 function serviceLeg(){
  if(!view||view.replay)return null;
@@ -80,16 +87,26 @@ function serviceLeg(){
  return first?.code&&last?.code&&first.code!==last.code?{unique_identity:current.uniqueIdentity,origin:first.code,destination:last.code}:null
 }
 function sameLegs(a,b){return Array.isArray(a)&&a.length===b.length&&a.every((l,i)=>["unique_identity","origin","destination"].every(k=>l[k]===b[i][k]))}
+function mapSummary(route){
+ return [route.routeBasis,typeof route.mileage==="number"?route.mileage.toFixed(1)+" miles":null,route.attribution].filter(Boolean).join(" · ")
+}
+function clearMap(){
+ mapResult=null;$("map-image").hidden=true;$("map-image").removeAttribute("src");
+ $("map-notes").hidden=true;$("map-notes").open=false;$("map-warnings").replaceChildren();
+}
 function setMap(route){
  if(!trustedMap(route?.mapUrl))throw new Error("Missing or invalid map URL");
- mapResult=route;mapImage=null;$("map-image").hidden=true;$("map-image").removeAttribute("src");
- $("map-note").textContent=[route.routeBasis,typeof route.mileage==="number"?route.mileage.toFixed(1)+" miles":null,route.attribution, ...(route.routing_warnings||[])].filter(Boolean).join(" · ");
+ clearMap();mapResult=route;
+ $("map-note").textContent=mapSummary(route);
+ const warnings=Array.isArray(route.routing_warnings)?route.routing_warnings.filter(w=>typeof w==="string"&&w.trim()):[];
+ $("map-warnings").replaceChildren(...warnings.map(w=>element("p",w)));
+ $("map-notes").hidden=!warnings.length;
 }
 function renderJourney(result){
  const route=result?.structuredContent,legs=result?._meta?.trainbrainJourney?.legs;
  if(result?.isError||!Array.isArray(legs)||legs.length<1||legs.length>6||!Array.isArray(route?.legs)||route.legs.length!==legs.length)return false;
  if(!legs.every((l,i)=>typeof l.unique_identity==="string"&&l.unique_identity===route.legs[i].uniqueIdentity&&route.legs[i].origin?.code&&route.legs[i].destination?.code))return false;
- journey={legs,route};selectedLeg=legs[0];current=null;view=null;mapResult=null;mapImage=null;$("map-image").hidden=true;$("map-image").removeAttribute("src");
+ journey={legs,route};selectedLeg=legs[0];current=null;view=null;clearMap();clearPNG();
  $("journey-panel").hidden=false;$("journey-title").textContent=route.origin+" → "+route.destination;
  $("journey-note").textContent=legs.length+" service"+(legs.length===1?"":"s")+" · Connection minimums not verified.";
  $("title").textContent="Journey overview";$("status").textContent="Select a service to load its latest progress";$("evaluated").textContent="";$("identity").textContent="";
@@ -138,23 +155,46 @@ function renderFormation(){
 }
 function timingLine(times){const t=times.arrival.actual||times.arrival.booked?times.arrival:times.departure;
  return (t.actual?"Actual "+t.actual:t.booked?"Booked "+t.booked:"No timing available")}
+function latenessLabel(minutes){
+ if(!Number.isFinite(minutes))return "";
+ if(minutes===0)return "On time";
+ const direction=minutes>0?"late":"early";
+ const quarters=Math.round(Math.abs(minutes)*4);
+ if(quarters===0)return "Under ¼ min "+direction;
+ const whole=Math.floor(quarters/4);
+ const fraction=["","¼","½","¾"][quarters%4];
+ return (whole||"")+fraction+" min "+direction;
+}
+function serviceArgs(){
+ const args={unique_identity:current.uniqueIdentity};
+ if(!journey&&typeof input.as_of==="string")args.as_of=input.as_of;
+ return args;
+}
+function clearPNG(){
+ $("png").hidden=true;$("png").removeAttribute("src");$("static-status").textContent="";
+}
+function showPNG(data){
+ $("png").src=data.imageUrl;$("png").alt=data.imageAlt||"Service progress schematic";
+}
 function render(result){
  if(result?.isError||!result?.structuredContent){$("notice").textContent="Service update failed. Previous report retained if available.";return false}
  const data=result.structuredContent;
  if(typeof data.uniqueIdentity!=="string"||(selectedLeg&&selectedLeg.unique_identity!==data.uniqueIdentity)||(!journey&&input.unique_identity&&input.unique_identity!==data.uniqueIdentity)||(current&&current.uniqueIdentity!==data.uniqueIdentity)){$("notice").textContent="Service identity mismatch; update rejected.";return false}
  const extra=result._meta?.trainbrainSchematic;
- if(!journey){mapResult=null;mapImage=null;$("map-image").hidden=true;$("map-image").removeAttribute("src")}
+ if(!journey){clearMap();if(mode==="map")mode="progress"}
+ clearPNG();
  current=data;view=extra?.uniqueIdentity===data.uniqueIdentity&&Array.isArray(extra.stops)&&extra.stops.length<=120&&extra.stops.length?extra:null;
  $("operator").textContent=view?[view.operator,view.headcode].filter(Boolean).join(" · "):"TrainBrain";
  $("title").textContent=view?view.stops[0].name+" → "+view.stops.at(-1).name:"Service schematic";
  if(journey)$("journey-note").textContent="Selected leg: "+journey.route.legs[journey.legs.indexOf(selectedLeg)].origin.name+" → "+journey.route.legs[journey.legs.indexOf(selectedLeg)].destination.name+" · Progress shows the full service. Connection minimums not verified.";
  const state=data.state, at=data.at?.name, from=data.from?.name,to=data.to?.name;
  $("status").textContent=state==="completed"?"Completed at "+at:state==="at_station"?"Reported at "+at:state==="between_calls"?"Between "+from+" and "+to:"No actual movement reported";
- const lateness=data.latenessMinutes;
- $("evaluated").textContent="Evaluated "+new Date(data.evaluatedAt).toLocaleString("en-GB",{timeZone:"Europe/London",timeZoneName:"short"})+(typeof lateness==="number"?" · "+(lateness===0?"On time":Math.abs(lateness)+" min "+(lateness>0?"late":"early")):"");
+ const lateness=latenessLabel(data.latenessMinutes);
+ $("evaluated").textContent="Evaluated "+new Date(data.evaluatedAt).toLocaleString("en-GB",{timeZone:"Europe/London",timeZoneName:"short"})+(lateness?" · "+lateness:"");
  $("identity").textContent=data.uniqueIdentity;
  $("basis").textContent="RTT actual movement reports; not GPS. Schematic, not to scale."+(view?.replay?" Historical replay: platform values booked only from the retrieved record.":"");
- $("notice").textContent=data.imageError?"PNG unavailable; interactive details remain available where supplied.":!view?(trustedPNG(data.imageUrl)?"Interactive details unavailable. Use original PNG.":"No schematic data available."):"Tap a station to show booked and actual arrival/departure times.";
+ $("notice").textContent=view?"Tap a station to show booked and actual arrival/departure times.":"Station details unavailable.";
+ if(data.imageError)$("static-status").textContent="Static image unavailable.";
  const previousOpen=new Set([...$("stops").querySelectorAll("details[open]")].map(x=>x.dataset.index));
  $("stops").replaceChildren();
  if(view)for(const [position,s] of view.stops.entries()){
@@ -169,16 +209,14 @@ function render(result){
   const left=element("span",s.name,"station");left.append(element("span",s.calling?timingLine(s.times):"Cancelled / not calling","meta"));
   const right=element("span",undefined,"platform");right.append(element("strong",s.platform||"—"));if(s.bookedPlatform)right.append(element("span",s.bookedPlatform,"meta"));
   summary.append(left,right);details.append(summary);const info=element("div",undefined,"call-details");
-  for(const kind of ["arrival","departure"]){const t=s.times[kind];const line=element("div",(kind==="arrival"?"Arrival":"Departure")+" · Booked "+(t.booked||"—")+" · Actual "+(t.actual||"—"));if(typeof t.delaySeconds==="number"){const delay=t.delaySeconds;line.append(element("span"," · "+(delay===0?"On time":Math.abs(delay)+"s "+(delay>0?"late":"early")),delay>60?"late":"on-time"))}info.append(line)}
+  for(const kind of ["arrival","departure"]){const t=s.times[kind];const line=element("div",(kind==="arrival"?"Arrival":"Departure")+" · Booked "+(t.booked||"—")+" · Actual "+(t.actual||"—"));if(Number.isFinite(t.delaySeconds))line.append(element("span"," · "+latenessLabel(t.delaySeconds/60),t.delaySeconds>60?"late":"on-time"));info.append(line)}
   details.append(info);li.append(details);$("stops").append(li)
  }
- if(trustedPNG(data.imageUrl)){$("png").src=data.imageUrl;$("png").alt=data.imageAlt||"Service progress schematic"}else $("png").removeAttribute("src");
- if(!view)mode="image";else if(!trustedPNG(data.imageUrl))mode="interactive";
+ if(!view){mode="progress";if(trustedPNG(data.imageUrl))showPNG(data)}
  resetCoaches();renderFormation();buttons();return true
 }
-$("stations").onclick=()=>{mode="interactive";buttons()};$("image").onclick=()=>{mode="image";buttons()};
-$("map-tab").onclick=()=>{mode="map";if(!mapResult)$("map-note").textContent="Generate a route map for the full reported service. Geometry is inferred from RTT schedule points, not GPS.";buttons()};
-$("formation-tab").onclick=()=>{mode="formation";renderFormation();buttons()};
+$("map-tab").onclick=()=>{mode=mode==="map"?"progress":"map";if(!mapResult)$("map-note").textContent="Generate a route map for the full reported service. Geometry is inferred from RTT schedule points, not GPS.";buttons()};
+$("formation-tab").onclick=()=>{mode=mode==="formation"?"progress":"formation";renderFormation();buttons()};
 $("coach-station").onchange=()=>{$("coach-list").replaceChildren();$("coach-note").textContent="Load TIGER details for this station."};
 $("load-coaches").onclick=async()=>{
  if(busy||!current||!view?.tigerLookup||view.replay)return;
@@ -190,19 +228,38 @@ $("load-coaches").onclick=async()=>{
 };
 $("load-leg").onclick=async()=>{if(busy||!journey)return;const leg=journey.legs[Number($("leg-select").value)];if(!leg)return;busy=true;buttons();$("notice").textContent="Loading selected service…";
  const old=current,oldLeg=selectedLeg;try{const result=await request("tools/call",{name:"showJourneyCard",arguments:{unique_identity:leg.unique_identity}},210000);current=null;selectedLeg=leg;
- if(!render(result)){current=old;selectedLeg=oldLeg}else{mode=view?"interactive":"image";buttons()}}
+ if(!render(result)){current=old;selectedLeg=oldLeg}else{mode="progress";buttons()}}
  catch(e){current=old;selectedLeg=oldLeg;$("notice").textContent="Selected service unavailable; prior report retained."}finally{busy=false;buttons()}};
 $("load-map").onclick=async()=>{if(busy)return;const legs=journey?.legs||[serviceLeg()];if(legs.some(l=>!l))return;busy=true;buttons();$("map-note").textContent="Generating route map…";
  try{if(!mapResult){const a=await request("tools/call",{name:"getJourneyRoute",arguments:{legs}},210000);if(a.isError||!sameLegs(a._meta?.trainbrainJourney?.legs,legs))throw new Error("Route mismatch");setMap(a.structuredContent)}
  const a=await request("tools/call",{name:"getRailMapSnapshot",arguments:{map_id:mapResult.mapUrl.split("/").at(-1)}},210000);const snapshot=a.structuredContent;if(a.isError||snapshot?.mapUrl!==mapResult.mapUrl||snapshot?.mapImageUrl!==mapResult.mapUrl+".png")throw new Error("Snapshot mismatch");
- mapImage=snapshot.mapImageUrl;$("map-image").src=mapImage;$("map-image").alt=snapshot.imageAlt||"Railway route";$("map-image").hidden=false;$("map-note").textContent=[mapResult.routeBasis,typeof mapResult.mileage==="number"?mapResult.mileage.toFixed(1)+" miles":null,mapResult.attribution,...(mapResult.routing_warnings||[])].filter(Boolean).join(" · ");
+ $("map-image").src=snapshot.mapImageUrl;$("map-image").alt=snapshot.imageAlt||"Railway route";$("map-image").hidden=false;$("map-note").textContent=mapSummary(mapResult);
  }catch(e){$("map-note").textContent="Map snapshot unavailable. Open the interactive map if available."}finally{busy=false;buttons()}};
 $("open-map").onclick=async()=>{if(trustedMap(mapResult?.mapUrl))try{await request("ui/open-link",{url:mapResult.mapUrl})}catch(e){$("map-note").textContent="Host could not open the map."}};
 $("map-image").onerror=()=>{$("map-note").textContent="Map snapshot unavailable or expired."};
-$("png").onerror=()=>{$("notice").textContent="PNG unavailable or expired. Refresh to generate a new copy."};
-$("refresh").onclick=async()=>{if(busy||!current)return;busy=true;buttons();$("notice").textContent="Refreshing exact service…";try{const args={unique_identity:current.uniqueIdentity};if(!journey&&typeof input.as_of==="string")args.as_of=input.as_of;render(await request("tools/call",{name:current.imageUrl||current.imageError?"getServiceSchematic":"showJourneyCard",arguments:args},210000))}catch(e){$("notice").textContent="Refresh failed. Previous report retained."}finally{busy=false;buttons()}};
+$("png").onerror=()=>{clearPNG();$("static-status").textContent="Static image unavailable or expired. Refresh and try again."};
+$("refresh").onclick=async()=>{if(busy||!current)return;busy=true;buttons();$("notice").textContent="Refreshing exact service…";try{render(await request("tools/call",{name:current.imageUrl||current.imageError?"getServiceSchematic":"showJourneyCard",arguments:serviceArgs()},210000))}catch(e){$("notice").textContent="Refresh failed. Previous report retained."}finally{busy=false;buttons()}};
 $("expand").onclick=async()=>{try{const r=await request("ui/request-display-mode",{mode:displayMode==="fullscreen"?"inline":"fullscreen"});context({displayMode:r.mode})}catch(e){$("notice").textContent="Fullscreen is unavailable in this host."}};
-$("open").onclick=async()=>{if(trustedPNG(current?.imageUrl))try{await request("ui/open-link",{url:current.imageUrl})}catch(e){$("notice").textContent="Host could not open the PNG."}};
+$("static-link").onclick=async event=>{
+ event.preventDefault();
+ if(busy||$("static-link").hidden)return;
+ busy=true;buttons();$("static-status").textContent="Preparing static image…";
+ try{
+  let image=current;
+  if(!trustedPNG(image.imageUrl)){
+   const args=serviceArgs();
+   const result=await request("tools/call",{name:"getServiceSchematic",arguments:args},210000);
+   image=result?.structuredContent;
+   if(result?.isError||image?.uniqueIdentity!==args.unique_identity||!trustedPNG(image?.imageUrl))throw new Error("Invalid static image");
+  }
+  if(hostCapabilities.openLinks){
+   try{const opened=await request("ui/open-link",{url:image.imageUrl});if(!opened?.isError)return}
+   catch(e){/* Fall back to the inline image. */}
+  }
+  mode="progress";showPNG(image);buttons();$("png").scrollIntoView?.({block:"nearest"});
+ }catch(e){$("static-status").textContent="Static image unavailable. Try again."}
+ finally{if($("static-status").textContent==="Preparing static image…")$("static-status").textContent="";busy=false;buttons()}
+};
 window.addEventListener("message",event=>{
  if(event.source!==window.parent||tornDown)return;const m=event.data;if(!m||m.jsonrpc!=="2.0")return;
  if(m.id!==undefined&&!m.method&&pending.has(m.id)){const p=pending.get(m.id);pending.delete(m.id);clearTimeout(p.timer);m.error?p.reject(new Error("Host request failed")):p.resolve(m.result);return}
