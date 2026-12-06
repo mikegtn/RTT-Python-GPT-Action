@@ -200,12 +200,16 @@ provider attribution, rather than the name of this independent assistant.
 ## Interactive service schematic (MCP Apps)
 
 `showJourneyCard`, `getServiceSchematic` and `getJourneyRoute` advertise `ui://trainbrain/journey-v2.html` using
-`_meta.ui.resourceUri`. Compatible clients can render the interactive station
-list or original PNG inline, expand individual calls, request fullscreen when
-the host supports it, and refresh the exact dated service on demand. The
-schematic view's bounded data is returned in result metadata from the same RTT
-record as progress and PNG. The public structured result, native PNG and
-fallback link remain unchanged; clients without UI support can ignore metadata.
+`_meta.ui.resourceUri`. Compatible clients can render the station list, expand
+individual calls, request fullscreen when the host supports it, and refresh the
+exact dated service on demand. The card displays early or late running to the
+nearest quarter minute. A nonzero difference that rounds to zero is shown as
+under a quarter minute early or late.
+
+The footer link **View this information as a static image** opens the selected
+service's PNG. With a native-only result, the card requests the PNG on click
+using the exact dated service and any explicit replay cutoff. The structured result
+and standalone PNG fallback also support clients that cannot render the card.
 
 Historical refresh keeps the original explicit cutoff. Platform values are
 conservatively restricted to booked values in historical replay. The app makes
@@ -228,8 +232,9 @@ The progress and formation panels refer to the full selected service, not
 necessarily just the travelled section. The map is the selected itinerary (or
 full single service when generated from the schematic); request a snapshot
 explicitly and open the original interactive geographic map via the host link.
-Geometry is inferred from schedule points, not GPS. No nested map iframe,
-additional network origins or background polling are needed.
+Geometry is inferred from schedule points, not GPS. Route diagnostics such as
+unmapped timing points are available under **Notes** in the map panel. No nested
+map iframe, additional network origins or background polling are needed.
 Formation uses RTT allocations associated with individual calls; unknown
 allocations and suppressed identities are not guessed. Historical replays
 hide untimestamped formations. The formation panel offers an explicit, station-specific TIGER lookup using
