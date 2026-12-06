@@ -189,7 +189,7 @@ $("load-coaches").onclick=async()=>{
  }catch(e){$("coach-note").textContent="TIGER lookup failed. RTT formation retained."}finally{busy=false;buttons()}
 };
 $("load-leg").onclick=async()=>{if(busy||!journey)return;const leg=journey.legs[Number($("leg-select").value)];if(!leg)return;busy=true;buttons();$("notice").textContent="Loading selected service…";
- const old=current,oldLeg=selectedLeg;try{const result=await request("tools/call",{name:"getServiceSchematic",arguments:{unique_identity:leg.unique_identity}},210000);current=null;selectedLeg=leg;
+ const old=current,oldLeg=selectedLeg;try{const result=await request("tools/call",{name:"showJourneyCard",arguments:{unique_identity:leg.unique_identity}},210000);current=null;selectedLeg=leg;
  if(!render(result)){current=old;selectedLeg=oldLeg}else{mode=view?"interactive":"image";buttons()}}
  catch(e){current=old;selectedLeg=oldLeg;$("notice").textContent="Selected service unavailable; prior report retained."}finally{busy=false;buttons()}};
 $("load-map").onclick=async()=>{if(busy)return;const legs=journey?.legs||[serviceLeg()];if(legs.some(l=>!l))return;busy=true;buttons();$("map-note").textContent="Generating route map…";
@@ -200,7 +200,7 @@ $("load-map").onclick=async()=>{if(busy)return;const legs=journey?.legs||[servic
 $("open-map").onclick=async()=>{if(trustedMap(mapResult?.mapUrl))try{await request("ui/open-link",{url:mapResult.mapUrl})}catch(e){$("map-note").textContent="Host could not open the map."}};
 $("map-image").onerror=()=>{$("map-note").textContent="Map snapshot unavailable or expired."};
 $("png").onerror=()=>{$("notice").textContent="PNG unavailable or expired. Refresh to generate a new copy."};
-$("refresh").onclick=async()=>{if(busy||!current)return;busy=true;buttons();$("notice").textContent="Refreshing exact service…";try{const args={unique_identity:current.uniqueIdentity};if(!journey&&typeof input.as_of==="string")args.as_of=input.as_of;render(await request("tools/call",{name:"getServiceSchematic",arguments:args},210000))}catch(e){$("notice").textContent="Refresh failed. Previous report retained."}finally{busy=false;buttons()}};
+$("refresh").onclick=async()=>{if(busy||!current)return;busy=true;buttons();$("notice").textContent="Refreshing exact service…";try{const args={unique_identity:current.uniqueIdentity};if(!journey&&typeof input.as_of==="string")args.as_of=input.as_of;render(await request("tools/call",{name:current.imageUrl||current.imageError?"getServiceSchematic":"showJourneyCard",arguments:args},210000))}catch(e){$("notice").textContent="Refresh failed. Previous report retained."}finally{busy=false;buttons()}};
 $("expand").onclick=async()=>{try{const r=await request("ui/request-display-mode",{mode:displayMode==="fullscreen"?"inline":"fullscreen"});context({displayMode:r.mode})}catch(e){$("notice").textContent="Fullscreen is unavailable in this host."}};
 $("open").onclick=async()=>{if(trustedPNG(current?.imageUrl))try{await request("ui/open-link",{url:current.imageUrl})}catch(e){$("notice").textContent="Host could not open the PNG."}};
 window.addEventListener("message",event=>{

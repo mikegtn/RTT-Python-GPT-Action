@@ -14,7 +14,7 @@ EXPECTED_TOOLS = {
     "getNextDepartures", "searchStationServices", "getTigerServiceDetails",
     "getServiceDetails", "getRttApiInfo", "getApiUsage", "suggestRailRoute",
     "getJourneyRoute", "getRailMapSnapshot", "getServiceProgress",
-    "findJourneys", "getTrainLocation", "getRouteDetails", "getServiceSchematic",
+    "findJourneys", "getTrainLocation", "getRouteDetails", "getServiceSchematic", "showJourneyCard",
 }
 
 
@@ -87,7 +87,7 @@ async def verify(args):
                     )
                     assert tool.outputSchema, f"{tool.name} missing output schema"
                     ui = (raw.get("_meta") or {}).get("ui")
-                    if tool.name in {"getServiceSchematic", "getJourneyRoute"}:
+                    if tool.name in {"getServiceSchematic", "getJourneyRoute", "showJourneyCard"}:
                         assert ui == {"resourceUri": uri}
                         assert raw["_meta"]["openai/outputTemplate"] == uri
                     else:
@@ -116,10 +116,14 @@ async def verify(args):
                     validate(data, schemas[name])
                     if name == "getJourneyRoute":
                         assert (result.meta or {})["trainbrainJourney"]["legs"] == parameters["legs"]
-                    if name == "getServiceSchematic":
+                    if name in {"getServiceSchematic", "showJourneyCard"}:
                         ui_data = (result.meta or {}).get("trainbrainSchematic")
                         assert ui_data and ui_data["uniqueIdentity"] == parameters["unique_identity"]
                         assert ui_data["stops"] and len(ui_data["stops"]) <= 120
+                    if name == "showJourneyCard":
+                        assert (result.meta or {}).get("trainbrainNativeOnly") is True
+                        assert not any(c.type == "image" for c in result.content)
+                        assert "imageUrl" not in data and "imageError" not in data
                     if parameters.get('include_image') or name == 'getServiceSchematic':
                         value = data
                         assert 'imageError' not in value, value
@@ -151,6 +155,7 @@ async def verify(args):
                     identity = leg["unique_identity"]
                     details = await call("getServiceDetails", {"unique_identity": identity})
                     assert details["scheduleMetadata"]["uniqueIdentity"] == identity
+                    assert_identity(await call("showJourneyCard", {"unique_identity": identity}), identity)
                     if args.service_progress or args.read_only:
                         progress = await call("getServiceProgress", {"unique_identity": identity})
                         assert_identity(progress, identity)

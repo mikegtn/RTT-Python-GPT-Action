@@ -1,7 +1,7 @@
 {
   "name": "realtime-trains",
   "version": "0.1.0",
-  "description": "Evidence-backed UK rail services, journeys and route maps.",
+  "description": "Evidence-backed UK rail services, native journey cards and route maps.",
   "author": {
     "name": "Mike Newman"
   },
@@ -9,7 +9,7 @@
   "interface": {
     "displayName": "TrainBrain",
     "shortDescription": "UK rail services, journeys and maps.",
-    "longDescription": "TrainBrain uses Realtime Trains data to search dated services, inspect train details and last reports, compare journey options, and generate route maps and progress schematics.",
+    "longDescription": "TrainBrain uses Realtime Trains data to search dated services, inspect train details and last reports, compare journey options, and open native interactive journey cards, generate route maps and progress schematics.",
     "developerName": "Mike Newman",
     "category": "Productivity",
     "capabilities": [],

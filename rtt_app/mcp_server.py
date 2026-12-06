@@ -116,6 +116,9 @@ def create_server(backend, progress_images=None):
     server = Server("trainbrain", version="0.1.0", instructions=(
         "Use RTT tools for railway service facts. Preserve exact uniqueIdentity values. "
         "Find dated services before mapping an itinerary. "
+        "Prefer the native journey card for cards, interactive panels, unified journey interfaces and service schematics: call showJourneyCard for one exact service, or getJourneyRoute for selected sections or multiple legs. "
+        "Data-only tools do not open the card. Never recreate the tabs. Use getServiceSchematic for an explicitly requested PNG or when native UI is unavailable and fallback is permitted. Never substitute an image against an explicit no-PNG request. "
+        "Tool success does not prove the host mounted the UI; do not claim visual display without evidence. "
         "Snapshots only on request. Whenever a result includes imageLinkMarkdown, include that clickable link "
         "in the final answer alongside any inline image; inline rendering may fail. Never replace the link with an image alone. "
         "A last location report is not GPS. Journey searches are bounded; "
@@ -195,8 +198,10 @@ def create_server(backend, progress_images=None):
                 content.append(types.ImageContent(type="image", mimeType="image/png",
                                                  data=base64.b64encode(png).decode("ascii")))
         ui_result = {}
-        if name == "getServiceSchematic" and body.get("schematicUi"):
+        if name in {"getServiceSchematic", "showJourneyCard"} and body.get("schematicUi"):
             ui_result["trainbrainSchematic"] = body["schematicUi"]
+            if name == "showJourneyCard":
+                ui_result["trainbrainNativeOnly"] = True
         if name == "getJourneyRoute":
             ui_result["trainbrainJourney"] = {"legs": arguments["legs"]}
         return types.CallToolResult(

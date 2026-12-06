@@ -7,7 +7,7 @@ credentials remain on the server and are used by the direct railway backend.
 
 ## Tools
 
-The server currently exposes fourteen MCP tools:
+The server currently exposes fifteen MCP tools:
 
 - `getNextDepartures`
 - `searchStationServices`
@@ -21,6 +21,8 @@ The server currently exposes fourteen MCP tools:
 - `findJourneys`
 - `getTrainLocation`
 - `getRouteDetails`
+
+- `showJourneyCard`: preferred native interactive card for one exact dated service; opens the shared journey UI with progress, platforms, formation and on-demand mapping without generating a PNG. Use `getJourneyRoute` for selected sections or multiple legs. Use a PNG only on explicit request or as a labelled fallback when the native card is unavailable and images are permitted.
 
 - `getServiceSchematic`: first-class PNG progress tool. Accepts the exact
   `unique_identity` and optional `as_of`; always requests an image and returns
@@ -177,7 +179,7 @@ Version 0.1.0 is intended to be submitted as:
 - **With MCP**
 - Universal MCP URL: `https://rail.mikegtn.net/mcp`
 - Authentication: **None / public**
-- Custom UI: none
+- Custom UI: native MCP Apps journey card
 - Imported MCP skills: none for the first release
 
 The listing should visibly attribute Realtime Trains as required by the applicable
@@ -197,7 +199,7 @@ provider attribution, rather than the name of this independent assistant.
 
 ## Interactive service schematic (MCP Apps)
 
-`getServiceSchematic` and `getJourneyRoute` advertise `ui://trainbrain/journey-v2.html` using
+`showJourneyCard`, `getServiceSchematic` and `getJourneyRoute` advertise `ui://trainbrain/journey-v2.html` using
 `_meta.ui.resourceUri`. Compatible clients can render the interactive station
 list or original PNG inline, expand individual calls, request fullscreen when
 the host supports it, and refresh the exact dated service on demand. The
@@ -227,7 +229,7 @@ necessarily just the travelled section. The map is the selected itinerary (or
 full single service when generated from the schematic); request a snapshot
 explicitly and open the original interactive geographic map via the host link.
 Geometry is inferred from schedule points, not GPS. No nested map iframe,
-additional network origins, background polling, or new public tools are needed.
+additional network origins or background polling are needed.
 Formation uses RTT allocations associated with individual calls; unknown
 allocations and suppressed identities are not guessed. Historical replays
 hide untimestamped formations. The formation panel offers an explicit, station-specific TIGER lookup using
