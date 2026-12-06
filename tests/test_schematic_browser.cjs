@@ -1,0 +1,70 @@
+// Optional DOM/bridge integration test: npm install --prefix /tmp/trainbrain-ui-test --no-save jsdom@26.1.0
+// NODE_PATH=/tmp/trainbrain-ui-test/node_modules node --test tests/test_schematic_browser.cjs
+const {test}=require("node:test");
+const assert=require("node:assert/strict");
+const fs=require("node:fs");
+const path=require("node:path");
+const {JSDOM}=require("jsdom");
+const html=fs.readFileSync(path.join(__dirname,"../rtt_app/ui/schematic.html"),"utf8");
+const id="gb-nr:G01162:2026-09-19";
+const url="https://rail.mikegtn.net/mcp/progress/"+"a".repeat(32)+".png";
+const response={
+ structuredContent:{uniqueIdentity:id,state:"between_calls",evaluatedAt:"2026-09-19T19:35:00Z",latenessMinutes:13,from:{callIndex:0,name:"Taunton"},to:{callIndex:1,name:"Tiverton Parkway"},imageUrl:url},
+ _meta:{trainbrainSchematic:{uniqueIdentity:id,operator:"GWR",headcode:"1C00",replay:true,stops:[
+  {callIndex:0,name:"Taunton",calling:true,platform:"4 · Booked",bookedPlatform:null,times:{arrival:{booked:"20:20:00",actual:"20:29:15",delaySeconds:555},departure:{booked:"20:20:00",actual:"20:30:30",delaySeconds:630}}},
+  {callIndex:1,name:"Tiverton Parkway",calling:true,platform:"2 · Booked",bookedPlatform:null,times:{arrival:{booked:"20:40:00",actual:null,delaySeconds:null},departure:{booked:"20:42:00",actual:null,delaySeconds:null}}}
+ ]}}
+};
+const turn=()=>new Promise(resolve=>setImmediate(resolve));
+async function setup({result=response,asOf="2026-09-19T20:35:00+01:00"}={}){
+ const messages=[];let deliver,refreshResult=result;
+ const dom=new JSDOM(html,{runScripts:"dangerously",url:"https://sandbox.example",beforeParse(w){
+  w.ResizeObserver=class{observe(){}disconnect(){}};
+  const parent={postMessage(msg){
+   messages.push(JSON.parse(JSON.stringify(msg)));
+   if(msg.method==="ui/initialize")queueMicrotask(()=>deliver({id:msg.id,result:{protocolVersion:"2026-01-26",hostCapabilities:{serverTools:{},openLinks:{}},hostContext:{theme:"dark",availableDisplayModes:["inline","fullscreen"],displayMode:"inline"}}}));
+   if(msg.method==="ui/notifications/initialized")queueMicrotask(()=>{deliver({method:"ui/notifications/tool-input",params:{arguments:{unique_identity:id,...(asOf?{as_of:asOf}:{})}}});deliver({method:"ui/notifications/tool-result",params:result})});
+   if(msg.method==="tools/call")queueMicrotask(()=>deliver({id:msg.id,result:refreshResult}));
+   if(msg.method==="ui/request-display-mode")queueMicrotask(()=>deliver({id:msg.id,result:{mode:msg.params.mode}}));
+   if(msg.method==="ui/open-link")queueMicrotask(()=>deliver({id:msg.id,result:{}}));
+  }};
+  Object.defineProperty(w,"parent",{value:parent});
+  deliver=payload=>w.dispatchEvent(new w.MessageEvent("message",{source:parent,data:{jsonrpc:"2.0",...payload}}));
+ }});
+ await turn();await turn();
+ const get=k=>dom.window.document.getElementById(k);
+ return {dom,get,messages,deliver,setRefreshResult:r=>refreshResult=r}
+}
+test("handshake, inline PNG, station details, exact historical refresh, fullscreen and teardown",async()=>{
+ const h=await setup();const {dom,get,messages,deliver}=h;
+ try{
+  assert.equal(messages[0].method,"ui/initialize");
+  assert.match(get("title").textContent,/Taunton → Tiverton Parkway/);
+  assert.equal(dom.window.document.documentElement.dataset.theme,"dark");
+  assert.equal(get("stops").querySelectorAll("li").length,2);
+  assert.match(get("stops").textContent,/4 · Booked/);
+  assert.match(get("stops").textContent,/Actual 20:30:30/);
+  assert.match(get("stops").textContent,/Actual —/);
+  const details=get("stops").querySelector("details");details.open=true;
+  get("image").click();assert.equal(get("png").hidden,false);assert.equal(get("png").src,url);
+  get("stations").click();assert.equal(get("stops").hidden,false);
+  get("refresh").click();await turn();assert.deepEqual(messages.find(m=>m.method==="tools/call").params,{name:"getServiceSchematic",arguments:{unique_identity:id,as_of:"2026-09-19T20:35:00+01:00"}});
+  assert.equal(get("stops").querySelector("details").open,true);
+  get("expand").click();await turn();assert.equal(get("expand").textContent,"Return inline");
+  get("open").click();await turn();assert.equal(messages.find(m=>m.method==="ui/open-link").params.url,url);
+  h.setRefreshResult({...response,structuredContent:{...response.structuredContent,uniqueIdentity:"wrong"}});
+  get("refresh").click();await turn();assert.match(get("notice").textContent,/identity mismatch/);assert.equal(get("identity").textContent,id);
+  deliver({id:99,method:"ui/resource-teardown",params:{reason:"closed"}});assert.ok(messages.some(m=>m.id===99&&m.result));
+ }finally{dom.window.close()}
+});
+test("PNG-only fallback and rejects external image URLs",async()=>{
+ const h=await setup({result:{structuredContent:response.structuredContent},asOf:null});
+ try{
+  assert.equal(h.get("png").hidden,false);assert.equal(h.get("stations").disabled,true);
+  h.setRefreshResult({structuredContent:{...response.structuredContent,imageUrl:"https://attacker.example/fake.png"}});
+  h.get("refresh").click();await turn();
+  assert.equal(h.get("png").hasAttribute("src"),false);
+  assert.equal(h.get("open").hidden,true);
+  assert.deepEqual(h.messages.find(m=>m.method==="tools/call").params.arguments,{unique_identity:id});
+ }finally{h.dom.window.close()}
+});
