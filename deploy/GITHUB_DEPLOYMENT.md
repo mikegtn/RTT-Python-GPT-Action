@@ -45,6 +45,16 @@ When rotating the key, add the new restricted public key, replace the GitHub
 secret, verify a successful run, then remove only the retired deployment key.
 Never upload a personal administrative SSH private key as an Actions secret.
 
+## Public site
+
+Publish the landing page and the support, terms and privacy pages through
+`deploy/update_public_pages.sh` after approval. Run the updater from the
+approved revision on the TrainBrain host as root, passing that revision's full
+commit SHA. The updater shares the deployment lock, stages the static files,
+checks the Apache configuration and compares the served homepage, support,
+terms and privacy pages with the staged files. Apache serves the homepage only at `/`.
+This is a separate operation from the public MCP release workflow.
+
 ## Verification modes
 
 The fixed SSH command names and argument restrictions are unchanged. The

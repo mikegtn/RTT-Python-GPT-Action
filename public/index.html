@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Explore Britain’s railway with TrainBrain. Look up departures, follow reported train progress and see journey cards, route maps and schematics.">
+  <title>TrainBrain — explore Britain’s railway</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #f5f1e7;
+      --ink: #183c3b;
+      --rust: #a53d2d;
+      --link: #186a65;
+      --muted: #536462;
+      --rule: #b7c2b8;
+    }
+
+    body {
+      margin: 0;
+      border-top: 9px solid var(--rust);
+      background: var(--paper);
+      color: var(--ink);
+      font: 1.125rem/1.6 system-ui, sans-serif;
+      overflow-wrap: anywhere;
+    }
+
+    main, footer {
+      max-width: 55rem;
+      margin-inline: auto;
+      padding-inline: clamp(1rem, 4vw, 1.75rem);
+    }
+
+    main { margin-top: clamp(2rem, 6vw, 4rem); }
+    h1, h2 { font-family: Georgia, serif; font-weight: normal; }
+    h1 { margin: 0.15em 0 0.28em; font-size: clamp(3rem, 9vw, 4.75rem); line-height: 1.05; }
+    h2 { margin: 0 0 0.45em; font-size: 1.875rem; line-height: 1.2; }
+    p { margin: 0 0 1em; }
+    a { color: var(--link); text-underline-offset: 0.18em; }
+    a:hover { text-decoration-thickness: 0.14em; }
+    a:focus-visible { outline: 3px solid var(--rust); outline-offset: 4px; }
+    li + li { margin-top: 0.5em; }
+
+    .topics {
+      margin: 0;
+      color: var(--rust);
+      font-size: 0.8125rem;
+      font-weight: 700;
+      letter-spacing: 0.16em;
+    }
+
+    .lead { margin-bottom: 0.55em; font-size: clamp(1.25rem, 3vw, 1.5rem); }
+
+    .introduction {
+      display: grid;
+      grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+      align-items: start;
+      gap: 2rem;
+    }
+
+    .button {
+      display: inline-block;
+      padding: 0.65rem 1rem;
+      border-radius: 4px;
+      background: var(--ink);
+      color: var(--paper);
+      font-weight: 700;
+      text-decoration: none;
+    }
+    .button:hover { background: var(--link); text-decoration: underline; }
+
+    .route {
+      margin: 0;
+      border: 1px solid var(--rule);
+      border-radius: 4px;
+      padding: 1rem 1.25rem;
+    }
+    .route figcaption { color: var(--muted); font-size: 0.875rem; }
+    .route ol { margin: 0.65rem 0 0; padding: 0; list-style: none; }
+    .route li { position: relative; margin: 0; padding: 0 0 0.55em 1.5rem; }
+    .route li:last-child { padding-bottom: 0; }
+    .route li::before {
+      position: absolute;
+      inset: 0.8em auto -0.8em 0.29rem;
+      border-left: 2px solid var(--link);
+      content: "";
+    }
+    .route li:last-child::before { content: none; }
+    .route li::after {
+      position: absolute;
+      top: 0.52em;
+      left: 0;
+      width: 0.5rem;
+      height: 0.5rem;
+      border: 2px solid var(--link);
+      border-radius: 50%;
+      background: var(--paper);
+      content: "";
+    }
+    .route li:first-child::after, .route li:last-child::after {
+      border-color: var(--rust);
+      background: var(--rust);
+    }
+
+    section { margin-top: 2rem; border-top: 1px solid var(--rule); padding-top: 1.35rem; }
+    section > p { max-width: 46rem; }
+    section ul { margin: 0; padding-inline-start: 1.4rem; }
+    .endpoint {
+      display: block;
+      margin: 0 0 1em;
+      border-radius: 4px;
+      padding: 0.85rem 1.1rem;
+      background: var(--ink);
+      color: var(--paper);
+      font-size: 1rem;
+    }
+
+    footer { padding-block: 2.5rem 2rem; color: var(--muted); font-size: 0.9375rem; }
+    footer p { margin: 0; }
+    footer ul { display: flex; flex-wrap: wrap; gap: 0 1.25rem; margin: 0; padding: 0; list-style: none; }
+    footer li + li { margin: 0; }
+    footer nav a { display: inline-block; padding-block: 0.4rem; }
+
+    @media (max-width: 42rem) {
+      .introduction { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <p class="topics">DEPARTURES · RUNNING TIMES · ROUTES</p>
+      <h1>TrainBrain</h1>
+      <div class="introduction">
+        <div>
+          <p class="lead">Explore Britain’s railway in ChatGPT.</p>
+          <p>Look up departures and scheduled services, see where a train calls and follow its latest reported progress. Open an interactive journey card, a route map or a progress schematic.</p>
+          <a class="button" href="https://chatgpt.com/plugins/plugin_asdk_app_6ab7792009d48191a87bf29b6b09c49d">Open TrainBrain in ChatGPT</a>
+        </div>
+        <figure class="route">
+          <figcaption>Example route with selected stops</figcaption>
+          <ol role="list">
+            <li>Bristol Temple Meads</li>
+            <li>Bath Spa</li>
+            <li>Reading</li>
+            <li>London Paddington</li>
+          </ol>
+        </figure>
+      </div>
+    </header>
+
+    <section aria-labelledby="connect">
+      <h2 id="connect">Connect to TrainBrain</h2>
+      <p>From the ChatGPT listing, choose <strong>Install plugin</strong> and select <strong>@TrainBrain</strong> in a conversation.</p>
+      <p>Other compatible assistants can use this Model Context Protocol (MCP) endpoint over Streamable HTTP. The endpoint accepts connections without a TrainBrain account or API key.</p>
+      <code class="endpoint">https://rail.mikegtn.net/mcp</code>
+    </section>
+
+    <section aria-labelledby="examples">
+      <h2 id="examples">Questions to try</h2>
+      <ul>
+        <li>Show the next five departures from Bristol Temple Meads.</li>
+        <li>Show a progress schematic for today’s 07:00 from Bristol Temple Meads to London Paddington.</li>
+        <li>Find journeys from London Paddington to Plymouth tomorrow after 08:00.</li>
+        <li>Show the platforms and coach formation for that service, where available.</li>
+      </ul>
+    </section>
+
+    <section aria-labelledby="sources">
+      <h2 id="sources">Data and coverage</h2>
+      <p><a href="https://www.realtimetrains.co.uk/">Realtime Trains</a> supplies schedules and running reports. TrainBrain uses actual timing reports to show progress. These reports can arrive late and give a last reported location. Platforms, coach formations and facilities depend on the information available for the service.</p>
+      <p>Journey searches cover a limited set of options with up to three changes. Check travel details and interchange times with the train operator. Route maps can include inferred track between timing points.</p>
+    </section>
+  </main>
+
+  <footer>
+    <p>Built by <a href="https://mikegtn.net/">Mike Newman</a>.</p>
+    <nav aria-label="TrainBrain information">
+      <ul role="list">
+        <li><a href="/support">Support</a></li>
+        <li><a href="/privacy">Privacy</a></li>
+        <li><a href="/terms">Terms</a></li>
+        <li><a href="https://github.com/mikegtn/RTT-Python-GPT-Action">Source code</a></li>
+      </ul>
+    </nav>
+  </footer>
+</body>
+</html>
