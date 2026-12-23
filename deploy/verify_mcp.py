@@ -74,7 +74,9 @@ async def verify(args):
                 assert view.mimeType == "text/html;profile=mcp-app"
                 assert "ui/initialize" in view.text
                 assert view.meta["ui"]["csp"]["resourceDomains"] == ["https://rail.mikegtn.net"]
-                assert view.meta["ui"]["domain"] == "https://rail.mikegtn.net"
+                assert "domain" not in view.meta["ui"]
+                assert view.meta["openai/widgetDomain"] == "https://rail.mikegtn.net"
+                assert view.meta["ui"]["csp"]["connectDomains"] == []
                 assert view.meta["openai/ui"]["availableDisplayModes"] == ["inline", "fullscreen"]
                 schemas = {tool.name: tool.outputSchema for tool in listed.tools}
                 for tool in listed.tools:

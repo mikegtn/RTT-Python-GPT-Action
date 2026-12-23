@@ -9,8 +9,9 @@ LEGACY_UI_URI = "ui://trainbrain/schematic-v1.html"
 UI_URI = "ui://trainbrain/journey-v2.html"
 UI_TOOLS = {"getServiceSchematic", "getJourneyRoute", "showJourneyCard"}
 UI_MIME = "text/html;profile=mcp-app"
-UI_META = {"ui": {"prefersBorder": True, "domain": "https://rail.mikegtn.net",
+UI_META = {"ui": {"prefersBorder": True,
                   "csp": {"connectDomains": [], "resourceDomains": ["https://rail.mikegtn.net"]}},
+           "openai/widgetDomain": "https://rail.mikegtn.net",
            "openai/ui": {"availableDisplayModes": ["inline", "fullscreen"]},
            "openai/widgetDescription": "TrainBrain journey: selected rail legs, service progress, platform and allocation details, on-demand route map and original PNG."}
 
